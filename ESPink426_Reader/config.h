@@ -129,10 +129,18 @@
 #define RDR_BTN_DOWN   41   // dalsi stranka
 
 // ===========================================================================
-//  I2C (osazeny SHT40, cidla na uSup) - ctecka nepouziva
+//  I2C (osazeny SHT40, cidla na uSup)
+//  SHT40 je napajene ze spinane vetve GPIO47 - cist az po peripheralPower().
 // ===========================================================================
 #define RDR_I2C_SDA    42
 #define RDR_I2C_SCL     2
+#define RDR_I2C_HZ     100000UL
+
+#define RDR_SHT_ADDR             0x44
+#define RDR_SHT_ENABLED          1        // 0 = teplotu a vlhkost nezobrazovat
+#define RDR_SHT_MIN_INTERVAL_MS  20000UL  // nejvys jedno mereni za 20 s
+#define RDR_SHT_OFFSET_DEFAULT   0        // vychozi korekce v desetinach C
+                                          // (nastavuje se ve webovem portalu)
 
 // ===========================================================================
 //  MERENI BATERIE - napetovy delic na IO9
@@ -241,6 +249,27 @@
                                         //  uprostred a ztracely smysl)
 #define RDR_WIFI_VBAT_MIN      3.60f    // pod tim WiFi vubec nespoustet
                                         // (spicky pres 300 mA -> brownout)
+
+// ===========================================================================
+//  STAHOVANI ZPRAV (news.h)
+// ---------------------------------------------------------------------------
+//  Ctecka si z vlastniho serveru stahne hotovy soubor .book se zpravami.
+//  URL, cas a pocet dni se nastavuji ve webovem portalu.
+// ===========================================================================
+#define RDR_NEWS_PREFIX        "zpravy-"            // zpravy-RRRR-MM-DD.book
+#define RDR_NEWS_MAX_BYTES     (3UL * 1024UL * 1024UL)  // strop velikosti souboru
+#define RDR_NEWS_HTTP_MS       20000    // timeout HTTP (spojeni i cteni)
+#define RDR_NEWS_NTP_MS        10000    // cekani na synchronizaci casu
+#define RDR_NEWS_RETRY_MIN     30       // pri neuspechu zkusit znovu za 30 min
+#define RDR_NEWS_RETRIES       2        // ... nejvys tolikrat za den
+// Casove pasmo pro NTP (POSIX zapis): stredoevropsky cas vcetne letniho
+#define RDR_TZ                 "CET-1CEST,M3.5.0,M10.5.0/3"
+#define RDR_NTP1               "tik.cesnet.cz"
+#define RDR_NTP2               "pool.ntp.org"
+// 1 = u HTTPS neoverovat certifikat serveru (jen pro ladeni, NEDOPORUCENO).
+// Ve vychozim stavu se overuje proti korenum Let's Encrypt (ISRG Root X1/X2),
+// ktere pouziva Coolify/Traefik i vetsina ostatnich serveru.
+#define RDR_NEWS_TLS_INSECURE  0
 
 // ===========================================================================
 //  DIAGNOSTIKA

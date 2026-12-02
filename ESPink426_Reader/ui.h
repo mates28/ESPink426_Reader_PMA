@@ -33,6 +33,7 @@
 #include "book.h"
 #include "library.h"
 #include "battery.h"
+#include "sensor.h"
 #include "log.h"
 
 // Stav zarizeni pro stavovy radek
@@ -46,6 +47,10 @@ template <typename RdrDisplayT>
 class RdrUI {
 public:
   RdrUI(RdrDisplayT &d, U8G2_FOR_ADAFRUIT_GFX &u) : _d(d), _u(u) {}
+
+  // Odkud brat teplotu a vlhkost pro stavovy radek (nullptr = nezobrazovat).
+  // Mereni samo dela volajici PRED kreslenim - tady se jen kresli.
+  void setClimate(const RdrClimate *c) { _climate = c; }
 
   void begin() {
     _d.setRotation(RDR_ROTATION);
@@ -308,7 +313,8 @@ public:
   }
 
   // Obrazovka pred uspanim. Zustane na e-inku i bez napajeni.
-  void drawSleep(const String &what, int battPct) {
+  //  note = informace o zpravach (kdy se stahnou), muze byt prazdna.
+  void drawSleep(const String &what, const String &note, int battPct) {
     // Tady zamerne VZDY plny refresh: obrazovka zustane na e-inku i bez
     // napajeni, treba nekolik tydnu. Duchove po castecnem prekresleni
     // by na ni byli trvale videt.
@@ -326,7 +332,57 @@ public:
       centerText("nebo vypnutím a zapnutím napájení.", RDR_SCREEN_H / 2 + 48);
       _u.setFont(RDR_FONT_ROW_SUB);
       centerText("Pozice čtení je uložena na kartě.", RDR_SCREEN_H - 120);
+      if (note.length()) wrapCenter(note, RDR_SCREEN_H / 2 + 110, 24, 3);
       drawStatus(RDR_DEV_SLEEP, battPct, "");
+    } while (_d.nextPage());
+    _refreshes++;
+  }
+
+  // ---------------------------------------------------------------------
+  //  MENU (podrzeni PUSH na zalozkach)
+  //   items  - texty polozek, sel = vybrana
+  //   info   - informacni radky pod polozkami (zpravy, cas, teplota)
+  //  Castecny refresh - menu se prochazi tlacitky a plny refresh by
+  //  kazdy posun zdrzel o dve sekundy.
+  // ---------------------------------------------------------------------
+  void drawMenu(const char *const *items, int n, int sel,
+                const String *info, int nInfo, int battPct) {
+    beginFrame(false);
+    _d.firstPage();
+    do {
+      _d.fillScreen(GxEPD_WHITE);
+      _u.setFont(RDR_FONT_BIG);
+      centerText("Menu", 46);
+      _d.drawFastHLine(0, RDR_HEADER_H - 6, RDR_SCREEN_W, GxEPD_BLACK);
+
+      for (int i = 0; i < n; i++) {
+        int y = RDR_LIST_TOP + i * RDR_ROW_H;
+        bool s = (i == sel);
+        if (s) {
+          _d.fillRect(4, y + 2, RDR_SCREEN_W - 8, RDR_ROW_H - 6, GxEPD_BLACK);
+          _u.setForegroundColor(GxEPD_WHITE);
+          _u.setBackgroundColor(GxEPD_BLACK);
+        }
+        _u.setFont(RDR_FONT_ROW);
+        _u.setCursor(RDR_MARGIN_X, y + 30);
+        _u.print(items[i]);
+        if (s) {
+          _u.setForegroundColor(GxEPD_BLACK);
+          _u.setBackgroundColor(GxEPD_WHITE);
+        }
+      }
+
+      int y = RDR_LIST_TOP + n * RDR_ROW_H + 24;
+      _d.drawFastHLine(RDR_MARGIN_X, y, RDR_SCREEN_W - 2 * RDR_MARGIN_X, GxEPD_BLACK);
+      y += 34;
+      _u.setFont(RDR_FONT_ROW_SUB);
+      for (int i = 0; i < nInfo; i++) {
+        y = wrapLeft(info[i], y, 24, 2) + 6;
+      }
+
+      centerText("UP/DOWN výběr · PUSH potvrdit · držet PUSH zpět",
+                 RDR_SCREEN_H - RDR_STATUS_H - 18);
+      drawStatus(RDR_DEV_ACTIVE, battPct, "");
     } while (_d.nextPage());
     _refreshes++;
   }
@@ -336,6 +392,7 @@ private:
   U8G2_FOR_ADAFRUIT_GFX &_u;
   uint32_t _refreshes = 0;
   uint16_t _sinceFull = 0;   // kolik castecnych prekresleni od posledniho plneho
+  const RdrClimate *_climate = nullptr;
 
   static int rowY(int r) { return RDR_LIST_TOP + r * RDR_ROW_H; }
 
@@ -343,6 +400,50 @@ private:
     int w = _u.getUTF8Width(s.c_str());
     _u.setCursor((RDR_SCREEN_W - w) / 2, y);
     _u.print(s);
+  }
+
+  // Rozdeli text na radky podle sirky displeje (po slovech). Vraci pocet
+  // radku v out[], nejvys maxLines; posledni radek se pripadne zkrati "...".
+  int wrapLines(const String &s, String *out, int maxLines) {
+    const int maxW = RDR_SCREEN_W - 2 * RDR_MARGIN_X;
+    int n = 0;
+    String cur;
+    int i = 0, len = s.length();
+    while (i < len && n < maxLines) {
+      int sp = s.indexOf(' ', i);
+      if (sp < 0) sp = len;
+      String word = s.substring(i, sp);
+      String test = word;                 // bez ternarniho operatoru (String)
+      if (cur.length()) { test = cur; test += ' '; test += word; }
+      if (_u.getUTF8Width(test.c_str()) <= maxW || cur.length() == 0) {
+        cur = test;
+      } else {
+        out[n++] = cur;
+        cur = word;
+      }
+      i = sp + 1;
+    }
+    bool rest = (i < len);                // nejaka slova se uz nevesla
+    if (cur.length()) {
+      if (n < maxLines) out[n++] = cur;
+      else rest = true;
+    }
+    if (rest && n > 0) out[n - 1] += "...";
+    return n;
+  }
+
+  int wrapLeft(const String &s, int y, int lineH, int maxLines) {
+    String l[4];
+    int n = wrapLines(s, l, min(maxLines, 4));
+    for (int k = 0; k < n; k++) { _u.setCursor(RDR_MARGIN_X, y); _u.print(l[k]); y += lineH; }
+    return y;
+  }
+
+  int wrapCenter(const String &s, int y, int lineH, int maxLines) {
+    String l[4];
+    int n = wrapLines(s, l, min(maxLines, 4));
+    for (int k = 0; k < n; k++) { centerText(l[k], y); y += lineH; }
+    return y;
   }
 
   // --- zalozky nahore ---------------------------------------------------
@@ -449,6 +550,12 @@ private:
   }
 
   // --- stavovy radek dole -----------------------------------------------
+  //
+  //  | Aktivní      45 %  str. 12      21,4 °C ◆48 %  [===] 87 % |
+  //    vlevo stav   uprostred pozice   teplota/vlhkost  baterie
+  //
+  //  Teplota a vlhkost se kresli jen u "zivych" obrazovek. Na obrazovce
+  //  uspani (RDR_DEV_SLEEP) by zustaly viset nekolik dni a lhaly by.
   void drawStatus(RdrDevState dev, int battPct, const String &right) {
     int y = RDR_SCREEN_H - RDR_STATUS_H;
     _d.drawFastHLine(0, y, RDR_SCREEN_W, GxEPD_BLACK);
@@ -462,18 +569,48 @@ private:
     }
     _u.setCursor(RDR_MARGIN_X, y + 26);
     _u.print(st);
+    int leftEnd = RDR_MARGIN_X + _u.getUTF8Width(st);
 
-    if (right.length()) {
-      int w = _u.getUTF8Width(right.c_str());
-      _u.setCursor((RDR_SCREEN_W - w) / 2, y + 26);
-      _u.print(right);
-    }
-
+    // baterie uplne vpravo
     String bs = String(battPct) + " %";
     int bw = _u.getUTF8Width(bs.c_str());
     _u.setCursor(RDR_SCREEN_W - RDR_MARGIN_X - bw, y + 26);
     _u.print(bs);
-    drawBattery(RDR_SCREEN_W - RDR_MARGIN_X - bw - 44, y + 13, battPct);
+    int battX = RDR_SCREEN_W - RDR_MARGIN_X - bw - 44;
+    drawBattery(battX, y + 13, battPct);
+
+    // teplota a vlhkost vlevo od baterie
+    int rightStart = battX;
+    if (_climate && _climate->valid && dev != RDR_DEV_SLEEP) {
+      String ts = climateTempStr(*_climate);
+      String hs = climateHumStr(*_climate);
+      int hw = _u.getUTF8Width(hs.c_str());
+      int tw = _u.getUTF8Width(ts.c_str());
+      int hx = battX - 16 - hw;          // text vlhkosti
+      int dx = hx - 7;                   // stred kapky
+      int tx = dx - 10 - tw;             // text teploty
+      _u.setCursor(tx, y + 26); _u.print(ts);
+      drawDrop(dx, y + 20);
+      _u.setCursor(hx, y + 26); _u.print(hs);
+      rightStart = tx;
+    }
+
+    // stredni text: idealne na stred displeje, ale kdyz by narazil na
+    // teplotu, posune se do volneho mista mezi levym a pravym blokem
+    if (right.length()) {
+      int w = _u.getUTF8Width(right.c_str());
+      int x = (RDR_SCREEN_W - w) / 2;
+      if (x + w > rightStart - 12) x = (leftEnd + rightStart - w) / 2;
+      if (x < leftEnd + 8) x = leftEnd + 8;
+      _u.setCursor(x, y + 26);
+      _u.print(right);
+    }
+  }
+
+  // Mala kapka jako znacka vlhkosti (aby se 48 % nepletlo s baterii)
+  void drawDrop(int cx, int cy) {
+    _d.fillTriangle(cx - 4, cy, cx + 4, cy, cx, cy - 8, GxEPD_BLACK);
+    _d.fillCircle(cx, cy + 1, 4, GxEPD_BLACK);
   }
 
   void drawBattery(int x, int y, int pct) {

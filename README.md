@@ -98,17 +98,54 @@ vybrat ze seznamu dostupných, nemusíte psát název ručně.
 
 Režim se sám vypne po pěti minutách nečinnosti. Dlouhé nahrávání ho nepřeruší.
 
+## Teplota a vlhkost
+
+Ve stavovém řádku dole je vedle baterie teplota a vlhkost z čidla SHT40,
+které je na desce. Hodnota se obnovuje při překreslení, nejvýš jednou za
+20 sekund.
+
+Elektronika v krabičce čidlo trochu ohřívá. Ve webovém portálu proto
+v kartě **Teplota a vlhkost** zadejte korekci: změřte teplotu v místnosti
+teploměrem a zapište rozdíl (skutečná − naměřená, např. `-2,5`). Vlhkost
+se přepočítá sama.
+
+## Zprávy
+
+Čtečka si umí každé ráno stáhnout zprávy jako obyčejnou knihu
+`zpravy-RRRR-MM-DD.book`. Soubor vyrábí malý server ze složky `server/`
+(návod v [server/README.md](server/README.md)).
+
+**Menu** otevřete podržením PUSH na záložkách. Položka **Stáhnout zprávy**
+se připojí k uložené domácí WiFi, stáhne dnešní vydání a vypne WiFi. Po
+stisku tlačítka se otevře seznam knih, ve kterém jsou zprávy vybrané.
+
+**Automaticky:** ve webovém portálu v kartě **Zprávy** vyplňte adresu
+serveru, případně klíč, zaškrtněte automatické stahování a zvolte čas.
+Čtečka se pak v ten čas sama probudí, zprávy stáhne, starší vydání smaže
+a zase usne. Na obrazovce uspání je vidět, kdy se zprávy stáhnou příště.
+
+Několik věcí, které je dobré vědět:
+
+- Je potřeba uložená domácí WiFi a baterie nad 3,6 V.
+- Tlačítko RESET smaže čipu hodiny. Proto se čtečka po čtení před uspáním
+  na pár sekund připojí k WiFi a nastaví si čas. Jinak by nevěděla, kdy se
+  má probudit.
+- Hodiny v hlubokém spánku se za den rozejdou o několik minut. Po každém
+  probuzení se čas znovu nastaví z internetu.
+- Když stažení selže, čtečka to zkusí ještě dvakrát po 30 minutách.
+
 ## Úspora energie
 
 Při čekání na stisk je deska v light sleepu. Po nastavené době nečinnosti,
 ve výchozím stavu po pěti minutách, přejde do deep sleepu. Z něj ji probudí
-tlačítko RESET nebo vypnutí a zapnutí napájení.
+tlačítko RESET nebo vypnutí a zapnutí napájení. Při zapnutém automatickém
+stahování zpráv ji navíc v nastavený čas probudí časovač.
 
 Tlačítka UP, PUSH a DOWN jsou na pinech, které nejsou v RTC doméně, takže
 z deep sleepu čtečku probudit nemohou. Je to omezení desky, ne firmwaru.
 
 WiFi i Bluetooth jsou při čtení vypnuté. WiFi se zapne jen v režimu
-nahrávání knih.
+nahrávání knih a při stahování zpráv.
 
 Čtečka hlídá napětí baterie. Pod 3,5 V se uspí a uloží pozici, aby se
 článek nepodvybil. Režim nahrávání se nespustí pod 3,6 V, protože WiFi má
@@ -193,6 +230,11 @@ Vše podstatné je v `config.h`:
 | `RDR_USE_LIGHT_SLEEP` | 0 přepne na polling, když by light sleep zlobil |
 | `RDR_IDLE_TIMEOUT_MS` | výchozí doba do uspání |
 | `RDR_FONT_BODY_S/M/L` | fonty pro tři velikosti písma |
+| `RDR_SHT_ENABLED` | 0 vypne teplotu a vlhkost |
+| `RDR_SHT_MIN_INTERVAL_MS` | jak často nejvýš měřit |
+| `RDR_NEWS_RETRY_MIN`, `RDR_NEWS_RETRIES` | opakování neúspěšného stažení zpráv |
+| `RDR_TZ`, `RDR_NTP1/2` | časové pásmo a NTP servery |
+| `RDR_NEWS_TLS_INSECURE` | 1 = neověřovat certifikát serveru (jen ladění) |
 
 Fonty musí být varianty `_te`. Varianty `_tf` pokrývají jen Latin-1 a české
 háčky a kroužky by v nich chyběly.

@@ -69,6 +69,13 @@ input[type=text],input[type=password],select,input[type=number]{
 .nets button{display:flex;justify-content:space-between;align-items:center;
   width:100%;background:var(--line);color:var(--txt);margin-top:5px;text-align:left}
 .nets .sig{color:var(--dim);font-size:13px;margin-left:10px}
+.big{font-size:22px;font-weight:600}
+code{background:var(--bg);padding:1px 5px;border-radius:4px;font-size:13px}
+label.chk{display:flex;align-items:center;gap:9px;color:var(--txt);font-size:15px;margin-top:14px}
+label.chk input{width:20px;height:20px}
+.row2{display:flex;gap:10px}.row2>div{flex:1}
+input[type=time]{width:100%;padding:11px;border-radius:8px;border:1px solid var(--line);
+  background:var(--bg);color:var(--txt);font:inherit}
 @media(min-width:560px){body{padding:24px}h1{font-size:24px}}
 </style>
 </head>
@@ -101,6 +108,43 @@ input[type=text],input[type=password],select,input[type=number]{
     <button class="pri" style="margin-top:14px" onclick="saveSet()">Uložit zobrazení</button>
   </div>
 
+  <h2>Teplota a vlhkost</h2>
+  <div class="card">
+    <div class="big" id="clim">—</div>
+    <div class="sub" id="climraw" style="margin-top:2px"></div>
+    <label for="toff">Korekce teploty (°C)</label>
+    <input type="text" id="toff" inputmode="decimal" placeholder="např. -2,5">
+    <div class="sub" style="margin-top:6px">Elektronika v krabičce čidlo ohřívá.
+      Změřte teplotu v místnosti teploměrem a zadejte rozdíl
+      (skutečná − naměřená). Vlhkost se přepočítá automaticky.</div>
+    <button class="pri" style="margin-top:14px" onclick="saveClim()">Uložit korekci</button>
+  </div>
+
+  <h2>Zprávy</h2>
+  <div class="card">
+    <div class="sub" style="margin-bottom:6px">Čtečka si ze serveru stáhne soubor
+      <code>zpravy-RRRR-MM-DD.book</code>. Adresa končící lomítkem = složka,
+      <code>{date}</code> se nahradí datem.</div>
+    <div id="nstate" class="saved none">Zprávy: nenastaveno</div>
+    <label for="nurl">Adresa serveru</label>
+    <input type="text" id="nurl" autocomplete="off" spellcheck="false"
+           placeholder="https://zpravy.example.cz/">
+    <label for="ntok">Přístupový klíč (nepovinný)</label>
+    <input type="password" id="ntok" autocomplete="off"
+           placeholder="prázdné = ponechat, - = smazat">
+    <label class="chk"><input type="checkbox" id="nauto"> Stahovat automaticky každý den</label>
+    <div class="row2">
+      <div><label for="ntime">Čas stažení</label>
+        <input type="time" id="ntime" value="06:00"></div>
+      <div><label for="nkeep">Nechat na kartě (dní)</label>
+        <input type="number" id="nkeep" min="1" max="30" step="1"></div>
+    </div>
+    <div class="sub" style="margin-top:6px">Automatické stahování potřebuje uloženou
+      domácí WiFi. Čtečka se v daný čas sama probudí, zprávy stáhne a zase usne.</div>
+    <button class="pri" style="margin-top:14px" onclick="saveNews()">Uložit nastavení zpráv</button>
+    <button class="gh" id="nnow" onclick="newsNow()">Stáhnout zprávy teď</button>
+  </div>
+
   <h2>Domácí WiFi</h2>
   <div class="card">
     <div class="sub" style="margin-bottom:6px">Uložíte-li síť, čtečka se k ní
@@ -121,7 +165,9 @@ input[type=text],input[type=password],select,input[type=number]{
 </div>
 
 <script>
-var busy=false, font=1, filled=false, savedSsid='';
+var busy=false, font=1, filled=false, savedSsid='', sta=false;
+function pad(n){return (n<10?'0':'')+n;}
+function cz(x){return String(x).replace('.',',');}
 
 function say(t,bad){var m=document.getElementById('msg');
   m.textContent=t;m.className='msg '+(bad?'er':'ok');m.style.display='block';
@@ -140,7 +186,27 @@ function refresh(){
     // prepsaly to, co uzivatel prave píše, a vypadalo by to, ze se
     // zadana sit sama maze.
     if(!filled){ document.getElementById('ssid').value=savedSsid;
-                 document.getElementById('slp').value=d.sleep; filled=true; }
+                 document.getElementById('slp').value=d.sleep;
+                 document.getElementById('toff').value=String(d.toff).replace('.',',');
+                 document.getElementById('nurl').value=d.nurl||'';
+                 document.getElementById('nauto').checked=!!d.nauto;
+                 document.getElementById('ntime').value=pad(d.nhour)+':'+pad(d.nmin);
+                 document.getElementById('nkeep').value=d.nkeep;
+                 filled=true; }
+    // teplota
+    var c=document.getElementById('clim'), cr=document.getElementById('climraw');
+    if(d.temp!==undefined){
+      c.textContent=cz(d.temp)+' °C · vlhkost '+d.hum+' %';
+      cr.textContent='Čidlo naměřilo '+cz(d.rawT)+' °C a '+d.rawH+' %, korekce '+cz(d.toff)+' °C.';
+    } else { c.textContent='Čidlo neodpovídá'; cr.textContent=''; }
+    // zpravy
+    var ns=document.getElementById('nstate');
+    var t='Zprávy: '+(!d.nurl?'nenastaveno':(d.nauto?'denně v '+d.nhour+':'+pad(d.nmin):'jen ručně'))+
+          ' · poslední stažení: '+d.nlast+(d.ntok?' · klíč uložen':'');
+    if(d.nerr) t+=' · chyba: '+d.nerr;
+    if(d.now) t+=' · čas čtečky: '+d.now;
+    ns.textContent=t; ns.className='saved'+((!d.nurl||d.nerr)?' none':'');
+    sta=!!d.sta;
     font=d.font; setSeg();
     var ul=document.getElementById('list'); ul.innerHTML='';
     if(!d.books.length){ul.innerHTML='<li class="empty">Zatím žádné knihy.</li>';return;}
@@ -223,6 +289,30 @@ function saveWifi(){var s=document.getElementById('ssid').value.trim();
   post('/api/wifi',{ssid:s,pass:p}).then(function(t){
       say(t,false); savedSsid=s; showSaved();})
     .catch(function(e){say(e.message||'Uložení se nezdařilo.',true)});}
+
+function saveClim(){
+  post('/api/climate',{toff:document.getElementById('toff').value}).then(function(t){say(t,false);refresh();})
+    .catch(function(e){say(e.message||'Uložení se nezdařilo.',true)});}
+
+function saveNews(){
+  var o={url:document.getElementById('nurl').value.trim(),
+         auto:document.getElementById('nauto').checked?1:0,
+         time:document.getElementById('ntime').value,
+         keep:document.getElementById('nkeep').value};
+  var tk=document.getElementById('ntok').value.trim(); if(tk.length) o.tok=tk;
+  if(o.url && !/^https?:\/\//i.test(o.url)){say('Adresa musí začínat http:// nebo https://',true);return;}
+  return post('/api/news',o).then(function(t){say(t,false);
+      document.getElementById('ntok').value='';refresh();})
+    .catch(function(e){say(e.message||'Uložení se nezdařilo.',true)});}
+
+function newsNow(){ if(busy)return;
+  if(!sta){say('Čtečka běží na vlastním hotspotu a nemá internet. Uložte domácí WiFi a spusťte portál znovu.',true);return;}
+  var b=document.getElementById('nnow'); busy=true; b.disabled=true; b.textContent='Stahuji…';
+  // nejdriv ulozit nastaveni z formulare, at se stahuje z toho, co je videt
+  Promise.resolve(saveNews()).then(function(){return post('/api/newsnow',{});})
+    .then(function(t){say(t,false);})
+    .catch(function(e){say(e.message||'Stažení se nezdařilo.',true);})
+    .then(function(){busy=false;b.disabled=false;b.textContent='Stáhnout zprávy teď';refresh();});}
 
 function finish(){ if(busy){say('Počkejte na dokončení nahrávání.',true);return;}
   if(!confirm('Ukončit režim nahrávání a vrátit se ke čtení?'))return;

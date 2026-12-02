@@ -40,6 +40,8 @@
 #include "battery.h"
 #include "library.h"
 #include "settings.h"
+#include "sensor.h"
+#include "news.h"
 #include "portal_page.h"
 #include "zip.h"
 #include "log.h"
@@ -189,6 +191,31 @@ static void hStatus() {
   j += ",\"free\":"  + String(rdrFreeKB());
   j += ",\"font\":"  + String(g_set->fontSize);
   j += ",\"sleep\":" + String(g_set->sleepMin);
+
+  // --- teplota a vlhkost (SHT40) ---
+#if RDR_SHT_ENABLED
+  sensorRefresh(g_set->tempOffset);
+#endif
+  j += ",\"toff\":" + String(g_set->tempOffset / 10.0f, 1);
+  if (g_climate.valid) {
+    j += ",\"temp\":"  + String(g_climate.t, 1);
+    j += ",\"hum\":"   + String(g_climate.rh, 0);
+    j += ",\"rawT\":"  + String(g_climate.rawT, 1);
+    j += ",\"rawH\":"  + String(g_climate.rawRH, 0);
+  }
+
+  // --- zpravy ---
+  RdrNewsMemo nm = rdrNewsMemoLoad();
+  j += ",\"nurl\":\""  + jsonEsc(g_set->newsUrl) + "\"";
+  j += ",\"ntok\":"    + String(g_set->newsToken.length() ? "true" : "false");
+  j += ",\"nauto\":"   + String(g_set->newsAuto ? "true" : "false");
+  j += ",\"nhour\":"   + String(g_set->newsHour);
+  j += ",\"nmin\":"    + String(g_set->newsMin);
+  j += ",\"nkeep\":"   + String(g_set->newsKeep);
+  j += ",\"nlast\":\"" + jsonEsc(rdrHumanTime((time_t)nm.lastOk)) + "\"";
+  j += ",\"nerr\":\""  + jsonEsc(nm.lastErr) + "\"";
+  j += ",\"now\":\""   + jsonEsc(rdrTimeValid() ? rdrHumanTime(time(nullptr)) : String("")) + "\"";
+  j += ",\"sta\":"     + String(g_ps.mode == RDR_PORTAL_STA ? "true" : "false");
 
   uint32_t el = millis() - g_lastAct, left = 0;
   if (el < RDR_PORTAL_TIMEOUT_MS) left = (RDR_PORTAL_TIMEOUT_MS - el) / 1000;
@@ -374,6 +401,74 @@ static void hSettings() {
   g_http.send(200, "text/plain; charset=utf-8",
               String("Uloženo. Písmo: ") + g_set->fontName() +
               ", uspání po " + String(g_set->sleepMin) + " min.");
+}
+
+// Korekce teploty. Prijima "-2,5" i "-2.5" (stupne C).
+static void hClimate() {
+  touchAct();
+  String v = g_http.arg("toff"); v.trim(); v.replace(',', '.');
+  if (v.length() == 0) { g_http.send(400, "text/plain; charset=utf-8", "Zadejte korekci."); return; }
+  float f = v.toFloat();
+  if (f < -15.0f || f > 15.0f) {
+    g_http.send(400, "text/plain; charset=utf-8", "Korekce musí být mezi -15 a +15 °C."); return;
+  }
+  g_set->tempOffset = (int16_t)lroundf(f * 10.0f);
+  g_set->save();
+  sensorMeasure(g_set->tempOffset);          // hned zmerit s novou korekci
+  String o = String(g_set->tempOffset / 10.0f, 1); o.replace('.', ',');
+  String msg = "Uloženo. Korekce teploty " + o + " °C.";
+  if (g_climate.valid) msg += " Teď: " + climateTempStr(g_climate) + ", " + climateHumStr(g_climate) + ".";
+  g_http.send(200, "text/plain; charset=utf-8", msg);
+}
+
+// Nastaveni stahovani zprav
+static void hNewsSet() {
+  touchAct();
+  String url = g_http.arg("url"); url.trim();
+  if (url.length() && !url.startsWith("http://") && !url.startsWith("https://")) {
+    g_http.send(400, "text/plain; charset=utf-8", "Adresa musí začínat http:// nebo https://"); return;
+  }
+  if (url.length() > 200) { g_http.send(400, "text/plain; charset=utf-8", "Adresa je příliš dlouhá."); return; }
+  g_set->newsUrl  = url;
+  // Klic: prazdne pole = ponechat, "-" = smazat
+  if (g_http.hasArg("tok")) {
+    String t = g_http.arg("tok"); t.trim();
+    if (t == "-") g_set->newsToken = "";
+    else if (t.length()) g_set->newsToken = t;
+  }
+  g_set->newsAuto = g_http.arg("auto") == "1";
+  String tm = g_http.arg("time");                 // "HH:MM" z <input type=time>
+  int c = tm.indexOf(':');
+  if (c > 0) {
+    int h = tm.substring(0, c).toInt(), m = tm.substring(c + 1).toInt();
+    if (h >= 0 && h <= 23 && m >= 0 && m <= 59) { g_set->newsHour = h; g_set->newsMin = m; }
+  }
+  if (g_http.hasArg("keep")) g_set->newsKeep = (uint8_t)constrain(g_http.arg("keep").toInt(), 1, 30);
+  g_set->save();
+  String msg = "Uloženo. Zprávy: " + rdrNewsPlanText(*g_set) +
+               ", na kartě " + String(g_set->newsKeep) + " dní.";
+  if (g_set->newsAuto && !rdrHasSavedWifi())
+    msg += " Pozor: pro automatické stahování uložte domácí WiFi.";
+  g_http.send(200, "text/plain; charset=utf-8", msg);
+}
+
+// Stahnout zpravy hned (jen pri pripojeni k domaci WiFi - v rezimu
+// hotspotu ctecka internet nema).
+static void hNewsNow() {
+  touchAct();
+  if (g_ps.mode != RDR_PORTAL_STA) {
+    g_http.send(409, "text/plain; charset=utf-8",
+                "Čtečka běží na vlastním hotspotu a nemá internet. "
+                "Uložte domácí WiFi a spusťte portál znovu."); return;
+  }
+  g_uploading = true;                 // behem zapisu na kartu nekreslit
+  RdrNewsStatus st = rdrNewsFetchNow(*g_set, true, nullptr);
+  g_uploading = false;
+  g_libDirty = true;
+  touchAct();
+  String msg = st.msg;
+  if (st.ok && st.removed) msg += " Smazáno starých vydání: " + String(st.removed) + ".";
+  g_http.send(st.ok ? 200 : 502, "text/plain; charset=utf-8", msg);
 }
 
 static void hWifi() {
@@ -584,6 +679,9 @@ inline bool rdrPortalBegin(RdrLibrary &lib, RdrSettings &set, RdrPortalDrawFn dr
   g_http.on("/api/delete",   HTTP_POST, hDelete);
   g_http.on("/api/read",     HTTP_POST, hMarkRead);
   g_http.on("/api/settings", HTTP_POST, hSettings);
+  g_http.on("/api/climate",  HTTP_POST, hClimate);
+  g_http.on("/api/news",     HTTP_POST, hNewsSet);
+  g_http.on("/api/newsnow",  HTTP_POST, hNewsNow);
   g_http.on("/api/wifi",     HTTP_POST, hWifi);
   g_http.on("/api/scan",     HTTP_GET,  hScan);
   g_http.on("/api/finish",   HTTP_POST, hFinish);

@@ -1,0 +1,26 @@
+# Pro Coolify (build pack "Docker Compose") i pro rucni spusteni:
+#   docker compose up -d --build
+services:
+  zpravy:
+    build: .
+    restart: unless-stopped
+    environment:
+      - TOKEN=${TOKEN:-}              # nastavte v Coolify jako tajnou promennou
+      - RUN_AT=${RUN_AT:-05:30}
+      - MAX_PER_FEED=${MAX_PER_FEED:-12}
+      - KEEP_DAYS=${KEEP_DAYS:-14}
+      # Zdroje - jeden na radek "Nazev|URL" (nebo oddelene strednikem)
+      - FEEDS=${FEEDS:-ČT24|https://ct24.ceskatelevize.cz/rss/hlavni-zpravy;iROZHLAS|https://www.irozhlas.cz/rss/irozhlas;Seznam Zprávy|https://www.seznamzpravy.cz/rss}
+    volumes:
+      - zpravy-data:/data
+    expose:
+      - "8080"                        # Coolify/Traefik si port najde samo;
+                                      # pro rucni provoz misto toho: ports: ["8080:8080"]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request;urllib.request.urlopen('http://127.0.0.1:8080/health',timeout=4)"]
+      interval: 60s
+      timeout: 5s
+      retries: 3
+
+volumes:
+  zpravy-data:

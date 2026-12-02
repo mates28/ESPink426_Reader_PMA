@@ -2,6 +2,33 @@
 
 Verzování podle [semver](https://semver.org/lang/cs/).
 
+## [0.2.0]
+
+### Teplota a vlhkost
+
+- Osazené čidlo SHT40 se čte přímo po I²C (bez knihovny, s kontrolou CRC).
+- Teplota a vlhkost ve stavovém řádku vedle baterie, v seznamu knih i při
+  čtení. Měří se před překreslením, nejvýš jednou za 20 s.
+- Korekce teploty se nastavuje ve webovém portálu. Vlhkost se podle ní
+  přepočítá (Magnusův vzorec), protože ohřátý vzduch u čidla je sušší.
+
+### Zprávy
+
+- Menu: podržení PUSH na záložkách. Položky Stáhnout zprávy, Uspat čtečku,
+  Zpět a informace o zprávách, čase a čidle.
+- Stažení souboru `zpravy-RRRR-MM-DD.book` z vlastního serveru přes HTTP
+  nebo HTTPS (kořeny Let's Encrypt), volitelně s přístupovým klíčem.
+- Automatické stahování: čtečka se v nastavený čas probudí časovačem,
+  zprávy stáhne, smaže vydání starší než N dní a zase usne.
+- Čas z NTP. Po RESETu se před uspáním krátce synchronizuje, aby šlo
+  naplánovat buzení.
+- Při neúspěchu další dva pokusy po 30 minutách.
+- Obrazovka uspání ukazuje, kdy se zprávy stáhnou.
+- Webový portál: karta Zprávy (adresa, klíč, čas, počet dní, Stáhnout teď)
+  a karta Teplota a vlhkost.
+- Složka `server/`: skript pro výrobu vydání z RSS (ČT24, iROZHLAS,
+  Seznam Zprávy), HTTP server, Dockerfile a nasazení v Coolify.
+
 ## [0.1.2]
 
 ### Čtení
