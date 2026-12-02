@@ -34,6 +34,7 @@
 #include "esp_sleep.h"
 #include "driver/gpio.h"
 #include "config.h"
+#include "compat.h"
 #include "log.h"
 
 // ---------------------------------------------------------------------------
@@ -235,7 +236,7 @@ inline BtnEvent waitForButton(uint32_t idleMs) {
 
   esp_light_sleep_start();
 
-  esp_sleep_wakeup_cause_t cause = esp_sleep_get_wakeup_cause();
+  esp_sleep_wakeup_cause_t cause = rdrWakeCause();
 
   // Probouzeni vypnout DRIV, nez se vrati preruseni - jinak by na pinu
   // zustal nastaveny urovnovy rezim.

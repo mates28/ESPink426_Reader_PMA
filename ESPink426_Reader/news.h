@@ -154,7 +154,7 @@ inline bool rdrNtpSync(uint32_t timeoutMs) {
 
 inline String rdrDateStr(time_t t) {
   struct tm lt; localtime_r(&t, &lt);
-  char b[12];
+  char b[40];   // s rezervou, at prekladac nehlasi mozne useknuti
   snprintf(b, sizeof(b), "%04d-%02d-%02d", lt.tm_year + 1900, lt.tm_mon + 1, lt.tm_mday);
   return String(b);
 }

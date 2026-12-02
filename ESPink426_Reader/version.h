@@ -15,12 +15,12 @@
 
 
 #define RDR_FW_NAME        "ESPink426Reader"
-#define RDR_FW_VERSION     "0.2.0"
+#define RDR_FW_VERSION     "0.2.1"
 
 // __DATE__ ma tvar "Sep  7 2026" (u jednocifernehio dne dve mezery).
 // Prevedeme na ISO 2026-09-07, at se to dobre radi a vsude vypada stejne.
 inline const char* rdrBuildDate() {
-  static char iso[11] = { 0 };
+  static char iso[24] = { 0 };   // 11 staci, vic jen kvuli -Wformat-truncation
   if (iso[0]) return iso;
   const char *d = __DATE__;
   static const char *RDR_MONTHS = "JanFebMarAprMayJunJulAugSepOctNovDec";

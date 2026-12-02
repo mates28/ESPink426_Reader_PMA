@@ -2,6 +2,17 @@
 
 Verzování podle [semver](https://semver.org/lang/cs/).
 
+## [0.2.1]
+
+### Překlad
+
+- Projekt jde přeložit v PlatformIO (`platformio.ini` v kořeni, pioarduino,
+  Arduino core 3.3.11). Ověřeno i s core 4.0.0.
+- Program se přesunul z `ESPink426_Reader.ino` do `main.cpp` s ručními
+  prototypy funkcí. `.ino` zůstává jako obal pro Arduino IDE.
+- `compat.h`: zjištění příčiny probuzení bez varování v core 4.x.
+- Překlad bez varování z vlastních souborů.
+
 ## [0.2.0]
 
 ### Teplota a vlhkost

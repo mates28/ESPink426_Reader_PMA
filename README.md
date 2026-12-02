@@ -185,6 +185,30 @@ Výchozí schéma dává aplikaci jen 1,2 MB, což nestačí.
 Když IDE hlásí, že našlo víc knihoven `SD.h`, smažte samostatnou knihovnu SD
 ze složky `Arduino15/libraries`. Ta z jádra ESP32 je správná.
 
+## Překlad v PlatformIO
+
+V kořeni repozitáře je `platformio.ini`. Stačí otevřít složku ve VS Code
+s rozšířením PlatformIO, nebo z příkazové řádky:
+
+```
+pio run                         # přeložit
+pio run -t upload -t monitor    # nahrát a otevřít sériovou linku
+```
+
+Nastavení odpovídá tabulce pro Arduino IDE výše (16 MB, 3 MB aplikace,
+bez PSRAM, CDC vypnuté). Používá se platforma
+[pioarduino](https://github.com/pioarduino/platform-espressif32)
+s Arduino core 3.3.11, protože oficiální platforma v PlatformIO zůstala
+u starého core 2.x. Knihovny se stáhnou samy.
+
+Zdrojáky jsou ve složce `ESPink426_Reader/`. Program je v `main.cpp`,
+soubor `ESPink426_Reader.ino` je prázdný obal, aby šel projekt dál otevřít
+i v Arduino IDE. Kdo přidá funkci volanou dřív, než je definovaná, musí
+doplnit její prototyp na začátek `main.cpp` (Arduino IDE to dřív dělalo
+samo).
+
+Zkušebně jde přeložit i Arduino core 4.x: `pio run -e espink426_core4`.
+
 ## Převod EPUB na počítači
 
 Čtečka si EPUB převede sama, ale u knih s netypickou strukturou se to nemusí
