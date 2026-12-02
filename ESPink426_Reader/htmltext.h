@@ -11,6 +11,11 @@
 //   - h1-h6 oznaci jako nadpis (prefix H:), prvni v souboru jako kapitolu (C:)
 //   - dekoduje HTML entity vcetne ciselnych (&#233; i &#xE9;)
 //   - normalizuje bile znaky, kazdy odstavec je JEDEN radek
+//   - <img src> a <image xlink:href> (obalky v SVG) preda funkci
+//     setImageHandler(); ta obrazek prevede a vrati radek "I:..." (bookfmt.h).
+//     Obrazky pred prvnim nadpisem dokumentu se podrzi a zapisou az za
+//     nadpis kapitoly - jinak by ilustrace kapitoly visela na konci
+//     predchozi kapitoly (C: zacina novou stranku).
 //
 //  DIAKRITIKA
 //   Text z EPUBu je v UTF-8, ale muze byt v ROZLOZENE forme (pismeno +
@@ -21,11 +26,18 @@
 #pragma once
 #include <Arduino.h>
 #include <SD.h>
+#include <vector>
 #include "log.h"
 #include "textmap.h"
 
+// Prevede obrazek (src z atributu, relativne k dokumentu) a vrati radek
+// "I:offset w h", nebo prazdny retezec, kdyz se obrazek vynecha.
+typedef String (*RdrImgLineFn)(const String &src, void *ctx);
+
 class RdrHtmlText {
 public:
+  void setImageHandler(RdrImgLineFn fn, void *ctx) { _imgFn = fn; _imgCtx = ctx; }
+
   // out    - otevreny soubor .book, kam se zapisuji hotove radky
   // firstHeadingIsChapter - prvni nadpis v dokumentu dostane prefix C:
   void begin(File *out, bool firstHeadingIsChapter) {
@@ -36,6 +48,8 @@ public:
     _headingLevel = 0;
     _chapterPending = firstHeadingIsChapter;
     _lastWasSpace = true;
+    _svgDepth = 0;
+    _held.clear();
   }
 
   // Zpracuje kousek dat. Vraci false pri chybe zapisu.
@@ -51,9 +65,11 @@ public:
         case TAG:
           if (c == '>') { handleTag(_tag); _state = TEXT; }
           else {
-            if (_tag.length() < 64) _tag += c;
-            // Posledni znak pred '>' sledujeme zvlast - jmeno znacky se
-            // uklada jen do 64 znaku, takze "/" u dlouhe znacky by se ztratilo.
+            // Znacka se uklada jen do 400 znaku - staci na jmeno a atributy
+            // obrazku (src), dlouhe styly a tridy se oriznou.
+            if (_tag.length() < 400) _tag += c;
+            // Posledni znak pred '>' sledujeme zvlast - u oriznute znacky
+            // by se "/" na konci jinak ztratilo.
             _tagSlash = (c == '/');
           }
           break;
@@ -79,7 +95,7 @@ public:
   }
 
   // Dopsat posledni rozpracovany odstavec
-  bool finish() { flushPara(); return _ok; }
+  bool finish() { flushPara(); writeHeld(); return _ok; }
 
 private:
   void textChar(char c) {
@@ -101,6 +117,55 @@ private:
   bool    _lastWasSpace = true;
   bool    _ok = true;
   bool    _tagSlash = false;   // znacka konci "/>" (samouzaviraci)
+  int     _svgDepth = 0;       // kolik z _skipDepth tvori <svg>
+  RdrImgLineFn _imgFn = nullptr;
+  void   *_imgCtx = nullptr;
+  std::vector<String> _held;   // obrazky cekajici na nadpis kapitoly
+
+  void writeHeld() {
+    for (auto &l : _held) if (_out && _out->println(l) == 0) _ok = false;
+    _held.clear();
+  }
+
+  // Hodnota atributu ze surove znacky: name="..." nebo name='...'.
+  // Jmeno musi stat na zacatku nebo za mezerou (src vs. data-src, srcset).
+  static String attrOf(const String &raw, const char *name) {
+    int nl = strlen(name);
+    int from = 0;
+    while (true) {
+      int p = raw.indexOf(name, from);
+      if (p < 0) return "";
+      from = p + 1;
+      if (p > 0 && raw[p - 1] != ' ' && raw[p - 1] != '\t' && raw[p - 1] != '\n' && raw[p - 1] != '\r') continue;
+      int q = p + nl;
+      while (q < (int)raw.length() && raw[q] == ' ') q++;
+      if (q >= (int)raw.length() || raw[q] != '=') continue;
+      q++;
+      while (q < (int)raw.length() && raw[q] == ' ') q++;
+      if (q >= (int)raw.length()) return "";
+      char quote = raw[q];
+      if (quote == '"' || quote == '\'') {
+        int e = raw.indexOf(quote, q + 1);
+        if (e < 0) return "";
+        return raw.substring(q + 1, e);
+      }
+      int e = q;
+      while (e < (int)raw.length() && raw[e] != ' ' && raw[e] != '/') e++;
+      return raw.substring(q, e);
+    }
+  }
+
+  void handleImage(const String &raw) {
+    String src = attrOf(raw, "src");
+    if (!src.length()) src = attrOf(raw, "xlink:href");
+    if (!src.length()) src = attrOf(raw, "href");
+    if (!src.length() || src.startsWith("data:")) return;
+    flushPara();                       // obrazek je samostatny "odstavec"
+    String line = _imgFn(src, _imgCtx);
+    if (!line.length()) return;
+    if (_chapterPending) _held.push_back(line);
+    else if (_out && _out->println(line) == 0) _ok = false;
+  }
 
   void appendChar(char c) {
     // Bile znaky se sloucí do jedne mezery - odstavec je jeden radek.
@@ -134,13 +199,16 @@ private:
     rdrSanitizeForDisplay(t);
 
     String line;
+    bool chapter = false;
     if (_headingLevel > 0) {
-      if (_chapterPending) { line = "C:" + t; _chapterPending = false; }
+      if (_chapterPending) { line = "C:" + t; _chapterPending = false; chapter = true; }
       else                 line = "H:" + t;
     } else {
       line = t;
     }
+    if (!chapter) writeHeld();         // dokument bez nadpisu: obrazky na misto
     if (_out->println(line) == 0) { _ok = false; }
+    if (chapter) writeHeld();          // ilustrace kapitoly az za jeji nadpis
   }
 
   void handleTag(const String &raw) {
@@ -162,8 +230,14 @@ private:
 
     // bloky, jejichz obsah nechceme vubec
     if (name == "script" || name == "style" || name == "head" || name == "svg") {
-      if (closing) { if (_skipDepth) _skipDepth--; }
-      else if (!_tagSlash) _skipDepth++;   // <script ... /> nema obsah ani konec
+      bool svg = (name == "svg");
+      if (closing) { if (_skipDepth) _skipDepth--; if (svg && _svgDepth) _svgDepth--; }
+      else if (!_tagSlash) { _skipDepth++; if (svg) _svgDepth++; }   // <x ... /> nema obsah
+      return;
+    }
+    // Obrazky - i uvnitr <svg> (obalky), ale ne ve <script>/<style>/<head>
+    if ((name == "img" || name == "image") && !closing && _imgFn && _skipDepth == _svgDepth) {
+      handleImage(raw);
       return;
     }
     if (_skipDepth) return;

@@ -176,6 +176,11 @@ public:
       tMark = millis();
       for (int i = 0; i < book.lineCount(); i++) {
         const RdrLine &ln = book.line(i);
+        if (ln.style == RDR_STYLE_IMAGE) {
+          if (ln.bmp) _d.drawBitmap(ln.x, ln.y, ln.bmp, ln.w, ln.h, GxEPD_BLACK);
+          else        _d.drawRect(ln.x, ln.y, ln.w, ln.h, GxEPD_BLACK);  // nenacteno
+          continue;
+        }
         book.setFont(_u, ln.style);
         _u.setCursor(RDR_MARGIN_X, ln.y);
         _u.print(ln.text);

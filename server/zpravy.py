@@ -165,7 +165,7 @@ def body_line(s: str) -> str:
     """Odstavec textu nesmi vypadat jako prefix formatu .book (T:, A:, C:, H:).
     Firmware pozna prefix na surovem radku a az potom zahodi neviditelne znaky,
     takze staci predradit mezeru nulove sirky (U+200B) - na displeji neni videt."""
-    if len(s) >= 2 and s[1] == ":" and s[0] in "TACH":
+    if len(s) >= 2 and s[1] == ":" and s[0] in "TACHI":
         return "​" + s
     return s
 

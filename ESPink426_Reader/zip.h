@@ -50,9 +50,12 @@
 // navic vubec neukladame (viz rdrZipSkip), takze limit plati jen pro text.
 #define RDR_ZIP_MAX_ENTRIES 512
 
-// Polozky, ktere pro prevod na text nepotrebujeme. Usetri pamet i limit.
-static inline bool rdrZipSkip(const String &name) {
+// Polozky, ktere pro prevod nepotrebujeme. Usetri pamet i limit.
+// Obrazky JPEG a PNG se ponechaji, kdyz je ctecka umi prevest (PSRAM).
+static inline bool rdrZipSkip(const String &name, bool keepImages) {
   String n = name; n.toLowerCase();
+  if (keepImages && (n.endsWith(".jpg") || n.endsWith(".jpeg") || n.endsWith(".png")))
+    return false;
   static const char *RDR_SKIP_EXT[] = {
     ".jpg", ".jpeg", ".png", ".gif", ".webp", ".bmp", ".svg",
     ".ttf", ".otf", ".woff", ".woff2", ".css", ".mp3", ".mp4", ".js" };
@@ -70,8 +73,9 @@ struct RdrZipEntry {
 
 class RdrZip {
 public:
-  bool open(const String &path) {
+  bool open(const String &path, bool keepImages = false) {
     close();
+    _keepImages = keepImages;
     _f = SD.open(path.c_str(), FILE_READ);
     if (!_f) { RDR_LOG("zip: soubor '%s' nelze otevrit", path.c_str()); return false; }
     _size = _f.size();
@@ -97,11 +101,16 @@ public:
   // Offset, kde v souboru zacinaji vlastni data polozky.
   // Musi se precist z LOKALNI hlavicky - delky jmena a extra pole se
   // mohou lisit od tech v centralnim adresari.
-  uint32_t dataOffset(int i) {
+  uint32_t dataOffset(int i) { return dataOffset(i, _f); }
+
+  // Totez pres jiny otevreny handle stejneho archivu. Pouziva se pri
+  // vybalovani obrazku UPROSTRED streamovani dokumentu - posun pozice
+  // v hlavnim handlu by rozbil prave probihajici dekompresi.
+  uint32_t dataOffset(int i, File &f) {
     if (i < 0 || i >= _count) return 0;
-    _f.seek(_entries[i].localHdr);
+    f.seek(_entries[i].localHdr);
     uint8_t h[30];
-    if (_f.read(h, 30) != 30) return 0;
+    if (f.read(h, 30) != 30) return 0;
     if (rd32(h, 0) != 0x04034b50UL) {
       RDR_LOG("zip: chybna lokalni hlavicka u '%s'", _entries[i].name.c_str());
       return 0;
@@ -127,6 +136,7 @@ public:
 private:
   File _f;
   uint32_t _size = 0;
+  bool _keepImages = false;
   RdrZipEntry _entries[RDR_ZIP_MAX_ENTRIES];
   int _count = 0;
 
@@ -202,7 +212,7 @@ private:
       _f.seek(_f.position() + extraLen + cmtLen);
 
       // slozky (jmeno konci lomitkem) a obrazky/fonty nas nezajimaji
-      if (!name.endsWith("/") && !rdrZipSkip(name)) {
+      if (!name.endsWith("/") && !rdrZipSkip(name, _keepImages)) {
         RdrZipEntry &e = _entries[_count];
         e.name = name; e.method = method;
         e.compSize = compSz; e.uncompSize = uncompSz; e.localHdr = localHdr;

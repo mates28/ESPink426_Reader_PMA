@@ -30,6 +30,7 @@ typedef bool (*RdrInflateSink)(const uint8_t *data, size_t len, void *ctx);
 class RdrInflate {
 public:
   ~RdrInflate() { freeBuffers(); }
+  void end() { freeBuffers(); }          // uvolnit pamet hned po pouziti
 
   bool begin() {
     freeBuffers();

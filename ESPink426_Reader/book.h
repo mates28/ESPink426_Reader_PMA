@@ -20,6 +20,12 @@
 //  3) TRI VELIKOSTI PISMA
 //     Layout se pocita podle zvolene velikosti, takze zmena fontu
 //     preskladá text korektne vcetne deleni odstavcu.
+//
+//  4) OBRAZKY (bookfmt.h)
+//     Radek "I:" je odstavec s jedinym "radkem" vysokym jako obrazek.
+//     Kdyz se na stranku nevejde, zacne na dalsi. layout() obrazky jen
+//     rozmisti, data nacte loadImages() - az pred kreslenim a jen pro
+//     zobrazenou stranku (pri hledani stranky zpet by to bylo zbytecne).
 // ============================================================================
 #pragma once
 #include <Arduino.h>
@@ -28,6 +34,7 @@
 #include <U8g2_for_Adafruit_GFX.h>
 #include "config.h"
 #include "textmap.h"
+#include "bookfmt.h"
 
 // Pozice v knize: zacatek odstavce + kolik jeho radku uz je za nami.
 struct RdrPos {
@@ -38,9 +45,15 @@ struct RdrPos {
 // Jeden vysazeny radek pripraveny k vykresleni
 struct RdrLine {
   String  text;
-  uint8_t style;   // 0 = telo, 1 = nadpis H, 2 = kapitola C
-  int16_t y;       // baseline
+  uint8_t style;   // 0 = telo, 1 = nadpis H, 2 = kapitola C, 3 = obrazek
+  int16_t y;       // baseline (u obrazku horni okraj)
+  // jen obrazky:
+  int16_t  x = 0, w = 0, h = 0;   // poloha a rozmer (h = kreslena vyska)
+  uint32_t imgOff = 0;            // offset dat od zacatku bloku obrazku
+  uint8_t *bmp = nullptr;         // nactena data (loadImages), jinak nullptr
 };
+
+#define RDR_STYLE_IMAGE 3
 
 #define RDR_MAX_LINES 44   // strop radku na stranku (staci i pro nejmensi pismo)
 
@@ -51,6 +64,9 @@ public:
     _f = SD.open(path.c_str(), FILE_READ);
     if (!_f) return false;
     _size = _f.size();
+    // S obrazky je za textem blok dat - text konci drive nez soubor
+    _hasImages = rdrBookFooter(_f, _textEnd);
+    if (_hasImages) _size = _textEnd;
     _title = ""; _author = "";
     readHeader();
     _pos.para = _bodyStart; _pos.line = 0;
@@ -58,7 +74,29 @@ public:
     _history.clear();
     return true;
   }
-  void close() { if (_f) _f.close(); }
+  void close() { freeImages(); if (_f) _f.close(); }
+  ~Book() { freeImages(); }
+  bool hasImages() const { return _hasImages; }
+
+  // Nacte data obrazku na aktualne vysazene strance. Volat po layout(),
+  // PRED kreslenim (behem kresleni se na kartu sahat nesmi - sdilena SPI).
+  // Kdyz se obrazek nenacte (malo pameti, vadna data), zustane bmp
+  // nullptr a misto nej se nakresli jen ramecek.
+  void loadImages() {
+    freeImages();
+    if (!_hasImages) return;
+    for (int i = 0; i < _nLines; i++) {
+      RdrLine &l = _lines[i];
+      if (l.style != RDR_STYLE_IMAGE) continue;
+      uint32_t n = rdrImageBytes(l.w, l.h);
+      uint8_t *b = rdrImgAlloc(n);
+      if (!b) continue;
+      _f.seek(_textEnd + l.imgOff);
+      if (_f.read(b, n) != n) { free(b); continue; }
+      l.bmp = b;
+      delay(0);
+    }
+  }
   bool isOpen() { return (bool)_f; }
 
   const String& title()  const { return _title; }
@@ -94,6 +132,7 @@ public:
   //  sirku textu. Po zavolani je _next zacatkem dalsi stranky.
   // ------------------------------------------------------------------
   void layout(U8G2_FOR_ADAFRUIT_GFX &u8, int top, int bottom, int left, int right) {
+    freeImages();      // data predchozi stranky uz neplati
     _nLines = 0;
     _atEnd  = false;
 
@@ -118,6 +157,33 @@ public:
       }
 
       if (text.length() == 0) { y += lh / 2; skip = 0; continue; }
+
+      // ---- obrazek ----------------------------------------------------
+      if (type == 'I') {
+        uint32_t off; int w, h;
+        if (!rdrParseImageLine(text, off, w, h)) { skip = 0; continue; }
+        int top0 = y - lh + lh / 3;          // horni okraj "radku" + mala mezera
+        // Nevejde se a stranka uz neco obsahuje -> obrazek zacne na dalsi
+        if (_nLines > 0 && top0 + h > bottom) {
+          _next.para = paraStart; _next.line = 0;
+          return;
+        }
+        RdrLine &L = _lines[_nLines];
+        L.text = ""; L.style = RDR_STYLE_IMAGE;
+        L.y = (int16_t)top0;
+        L.w = (int16_t)w;
+        L.h = (int16_t)min(h, bottom - top0);   // vyssi nez stranka -> oriznout
+        L.x = (int16_t)(left + max(0, (right - left - w) / 2));
+        L.imgOff = off;
+        _nLines++;
+        y = top0 + h + lh;                   // dalsi text pod obrazkem
+        skip = 0;
+        if (_nLines >= RDR_MAX_LINES) {
+          _next.para = (uint32_t)_f.position(); _next.line = 0;
+          return;
+        }
+        continue;
+      }
 
       uint8_t style  = (type == 'C') ? 2 : (type == 'H') ? 1 : 0;
 
@@ -281,15 +347,29 @@ private:
   RdrLine  _lines[RDR_MAX_LINES];
   int      _nLines = 0;
   std::vector<RdrPos> _history;
+  bool     _hasImages = false;
+  uint32_t _io = 0; int _iw = 0, _ih = 0;  // pomocne pro kontrolu radku "I:"
+  uint32_t _textEnd = 0;          // konec textove casti (zacatek obrazku)
+
+  void freeImages() {
+    for (int i = 0; i < RDR_MAX_LINES; i++) {
+      if (_lines[i].bmp) { free(_lines[i].bmp); _lines[i].bmp = nullptr; }
+    }
+  }
 
   bool readPara(char &type, String &text) {
     if (!_f.available()) return false;
+    if (_hasImages && _f.position() >= _textEnd) return false;   // dal uz jsou data obrazku
     String ln = _f.readStringUntil('\n');
     if (ln.endsWith("\r")) ln.remove(ln.length() - 1);
     if (ln.length() >= 2 && ln[1] == ':' &&
         (ln[0] == 'T' || ln[0] == 'A' || ln[0] == 'C' || ln[0] == 'H')) {
       type = ln[0]; text = ln.substring(2);
-    } else {
+    } else if (_hasImages && ln.length() >= 2 && ln[0] == 'I' && ln[1] == ':' &&
+               rdrParseImageLine(ln.substring(2), _io, _iw, _ih)) {
+      type = 'I'; text = ln.substring(2);
+      return true;                          // cisla, nic k nahrazovani
+    } else {                                // i "I: text", ktery neni obrazek
       type = ' '; text = ln;
     }
 
@@ -302,7 +382,7 @@ private:
 
   void readHeader() {
     _f.seek(0);
-    while (_f.available()) {
+    while (_f.available() && (!_hasImages || _f.position() < _textEnd)) {
       uint32_t p = _f.position();
       String ln = _f.readStringUntil('\n');
       if (ln.endsWith("\r")) ln.remove(ln.length() - 1);

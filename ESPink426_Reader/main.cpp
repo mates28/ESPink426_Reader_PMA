@@ -472,6 +472,7 @@ void clampScroll() {
 
 void renderReading(bool full) {
   RDR_LOG_MS("sazba stranky", book.layout(u8, RDR_TXT_TOP, RDR_TXT_BOTTOM, RDR_TXT_LEFT, RDR_TXT_RIGHT));
+  book.loadImages();          // az ted - behem kresleni se na kartu sahat nesmi
   RDR_LOG_MS("vykresleni stranky",
              ui.drawPage(book, RDR_DEV_ACTIVE, statusBatt(), full));
 }

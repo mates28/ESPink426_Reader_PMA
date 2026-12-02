@@ -2,6 +2,30 @@
 
 Verzování podle [semver](https://semver.org/lang/cs/).
 
+## [0.3.0]
+
+### Obrázky
+
+- Formát `.book` umí obrázky: řádek `I:offset šířka výška`, data za textem
+  a patička `RDRIMG01` na konci souboru (`bookfmt.h`). Soubor bez patičky
+  je obyčejný `.book` jako dřív.
+- Čtečka obrázky sází jako samostatné odstavce. Obrázek, který se nevejde,
+  začne na další stránce. Data se načítají až před kreslením, jen pro
+  zobrazenou stránku.
+- Převod EPUB ve čtečce převádí JPEG a PNG (JPEGDEC, PNGdec, vše v PSRAM):
+  zmenšení, roztažení kontrastu a Floyd-Steinberg dithering na 1 bit.
+  Bez PSRAM se obrázky vynechají.
+- Ilustrace před prvním nadpisem dokumentu jdou až za nadpis kapitoly.
+- PSRAM zapnutá (OPI, deska v1.4 s modulem N16R8).
+- Procenta přečtení se počítají jen z textové části knihy.
+
+### epub2book.py
+
+- Obrázky (Pillow), přepínač `--no-images`.
+- Tolerantní načtení EPUBu, jehož manifest odkazuje na chybějící soubory.
+- Ozdobné iniciály: `<span>Z</span>a Tatrami` už nedá „Z a Tatrami“.
+- Odstavec začínající `I:` a podobně se chrání neviditelnou mezerou.
+
 ## [0.2.3]
 
 - Menu: nová položka „WiFi, knihy a nastavení“ spustí webový portál bez

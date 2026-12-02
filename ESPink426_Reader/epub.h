@@ -18,6 +18,14 @@
 //   Kdyz uzivatel vypne napajeni uprostred konverze, nezustane na karte
 //   nedopsany .book, ktery by se tvaril jako platna kniha.
 //
+//  OBRAZKY (jen s PSRAM, viz imgconv.h a bookfmt.h)
+//   Parser HTML pri <img> zavola imgLine(). Ta obrazek vybali DRUHYM
+//   handlem archivu a DRUHYM dekompresorem (hlavni prave streamuje HTML,
+//   posun jeho pozice v souboru by dekompresi rozbil), prevede ho na
+//   1 bit a pripise do docasneho souboru *.img.tmp. Do textu jde radek
+//   "I:offset w h". Na konci se data obrazku pripoji za text a za ne
+//   paticka. Stejny obrazek se prevadi jen jednou.
+//
 //  WATCHDOG
 //   Konverze bezi desitky sekund v jedne smycce. Vsude, kde se cyklí,
 //   je delay(0), jinak by uloha vyhladovela idle task a deska by se
@@ -31,7 +39,12 @@
 #include "zip.h"
 #include "inflate.h"
 #include "htmltext.h"
+#include "imgconv.h"
+#include "bookfmt.h"
 #include "log.h"
+
+// Nejvetsi obrazek (soubor v EPUBu), ktery se jeste zkusi prevest
+#define RDR_IMG_MAX_SRC_BYTES  (6UL * 1024UL * 1024UL)
 
 // Callback pro prubeh: kolikaty dokument z kolika, at se da ukazat na displeji.
 typedef void (*RdrConvProgress)(int done, int total, void *ctx);
@@ -45,7 +58,8 @@ public:
                RdrConvProgress onProgress, void *ctx) {
     uint32_t tStart = millis();
 
-    if (!_zip.open(epubPath)) return fail("Soubor není platný EPUB.");
+    _withImg = rdrImgCanConvert();
+    if (!_zip.open(epubPath, _withImg)) return fail("Soubor není platný EPUB.");
 
     // --- najit a precist content.opf --------------------------------------
     int opf = findOpf();
@@ -76,6 +90,23 @@ public:
     if (!_inf.begin()) { out.close(); SD.remove(tmp); _zip.close();
                          return fail("Nedostatek paměti pro dekompresi."); }
 
+    // --- obrazky: druhy handle archivu, druhy dekompresor, soubor dat ------
+    String blobTmp = bookPath + ".img.tmp";
+    _blobLen = 0; _imgOk = 0; _imgSkip = 0; _imgCache.clear();
+    if (_withImg) {
+      SD.remove(blobTmp);
+      _imgZip = SD.open(epubPath.c_str(), FILE_READ);
+      _blob   = SD.open(blobTmp.c_str(), FILE_WRITE);
+      if (!_imgZip || !_blob || !_inf2.begin()) {
+        RDR_LOG("epub: obrazky vypnuty (soubor nebo pamet)");
+        _withImg = false;
+        if (_imgZip) _imgZip.close();
+        if (_blob) _blob.close();
+        SD.remove(blobTmp);
+      }
+    }
+    _html.setImageHandler(_withImg ? imgLine : nullptr, this);
+
     // --- projit dokumenty v poradi cteni -----------------------------------
     uint32_t written = 0;
     int okDocs = 0;
@@ -88,6 +119,7 @@ public:
       uint32_t off = _zip.dataOffset(e);
       if (!off) continue;
 
+      _curDir = dirOf(spine[i]);        // obrazky jsou relativne k dokumentu
       _html.begin(&out, true);          // prvni nadpis v dokumentu = kapitola
       g_sinkHtml = &_html;
       int32_t got = _inf.run(_zip.file(), off, _zip.entry(e).compSize,
@@ -101,6 +133,38 @@ public:
     }
 
     out.flush();
+
+    // --- data obrazku za text + paticka ------------------------------------
+    if (_withImg) {
+      _imgZip.close();
+      _blob.flush(); _blob.close();
+      _inf2.end();
+      if (_blobLen > 0) {
+        uint32_t textEnd = out.position();
+        File b = SD.open(blobTmp.c_str(), FILE_READ);
+        bool ok = (bool)b;
+        static uint8_t cbuf[4096];
+        uint32_t copied = 0;
+        while (ok && b.available()) {
+          int n = b.read(cbuf, sizeof(cbuf));
+          if (n <= 0) break;
+          if (out.write(cbuf, n) != (size_t)n) ok = false;
+          copied += n;
+          delay(0);
+        }
+        if (b) b.close();
+        ok = ok && copied == _blobLen && rdrBookWriteFooter(out, textEnd, _blobLen);
+        if (!ok) {
+          out.close(); SD.remove(tmp); SD.remove(blobTmp); _zip.close();
+          return fail("Obrázky se nepodařilo uložit.");
+        }
+        out.flush();
+      }
+      SD.remove(blobTmp);
+      RDR_LOG("epub: obrazky %d prevedeno, %d vynechano, %lu kB",
+              _imgOk, _imgSkip, (unsigned long)(_blobLen / 1024));
+    }
+
     uint32_t size = out.size();
     out.close();
     _zip.close();
@@ -126,6 +190,77 @@ private:
   RdrInflate  _inf;
   RdrHtmlText _html;
   String      _err;
+
+  // --- obrazky ---
+  bool        _withImg = false;
+  RdrInflate  _inf2;              // vlastni dekompresor pro obrazky
+  File        _imgZip;            // vlastni handle archivu pro obrazky
+  File        _blob;              // docasny soubor s daty obrazku
+  uint32_t    _blobLen = 0;
+  int         _imgOk = 0, _imgSkip = 0;
+  String      _curDir;            // slozka prave zpracovavaneho dokumentu
+  std::vector<std::pair<String, String>> _imgCache;   // cesta -> radek "I:"
+
+  struct ImgBuf { uint8_t *p; uint32_t len, cap; };
+  static bool sinkToImg(const uint8_t *d, size_t n, void *ctx) {
+    ImgBuf *b = (ImgBuf *)ctx;
+    if (b->len + n > b->cap) return false;
+    memcpy(b->p + b->len, d, n);
+    b->len += n;
+    return true;
+  }
+
+  // Volano parserem HTML pri <img>. Vraci radek "I:..." nebo "".
+  static String imgLine(const String &src, void *ctx) {
+#if RDR_IMG_DECODE
+    RdrEpub *self = (RdrEpub *)ctx;
+    String s = src;
+    int hash = s.indexOf('#'); if (hash >= 0) s = s.substring(0, hash);
+    String path = normPath(self->_curDir + urlDecode(s));
+    for (auto &c : self->_imgCache) if (c.first == path) return c.second;
+
+    String line;                       // prazdny = obrazek vynechat
+    String why;
+    int e = self->_zip.find(path);
+    if (e < 0) why = "v archivu neni";
+    else if (self->_zip.entry(e).uncompSize > RDR_IMG_MAX_SRC_BYTES) why = "prilis velky soubor";
+    else {
+      const RdrZipEntry &z = self->_zip.entry(e);
+      ImgBuf b; b.len = 0; b.cap = z.uncompSize;
+      b.p = (uint8_t *)ps_malloc(b.cap ? b.cap : 1);
+      uint32_t off = self->_zip.dataOffset(e, self->_imgZip);
+      if (!b.p) why = "malo pameti";
+      else if (!off) why = "chybna hlavicka";
+      else if (self->_inf2.run(self->_imgZip, off, z.compSize, z.method, sinkToImg, &b) < 0 ||
+               b.len != b.cap) why = "nejde rozbalit";
+      else {
+        RdrImg1 img;
+        uint32_t t0 = millis();
+        if (rdrImgConvert(b.p, b.len, img, why)) {
+          uint32_t n = rdrImageBytes(img.w, img.h);
+          if (self->_blob.write(img.bits, n) == n) {
+            line = "I:" + String(self->_blobLen) + " " + String(img.w) + " " + String(img.h);
+            self->_blobLen += n;
+            RDR_LOG("epub: obrazek %s -> %dx%d (%lu ms)", path.c_str(),
+                    img.w, img.h, (unsigned long)(millis() - t0));
+          } else {
+            why = "zapis na kartu";
+          }
+          img.release();
+        }
+      }
+      free(b.p);
+    }
+    if (line.length()) self->_imgOk++;
+    else { self->_imgSkip++; RDR_LOG("epub: obrazek %s vynechan (%s)", path.c_str(), why.c_str()); }
+    self->_imgCache.push_back(std::make_pair(path, line));
+    delay(1);
+    return line;
+#else
+    (void)src; (void)ctx;
+    return "";
+#endif
+  }
 
   static RdrHtmlText *g_sinkHtml;
   static bool sinkToHtml(const uint8_t *d, size_t n, void *) {

@@ -259,6 +259,20 @@
                                         // (spicky pres 300 mA -> brownout)
 
 // ===========================================================================
+//  OBRAZKY V KNIHACH (bookfmt.h, imgconv.h)
+// ---------------------------------------------------------------------------
+//  Zobrazeni obrazku z .book funguje vzdy. Prevod obrazku pri konverzi
+//  EPUB primo ve ctecce potrebuje PSRAM (deska v1.4 ma 8 MB, modul
+//  ESP32-S3-WROOM-1-N16R8) a knihovny JPEGDEC a PNGdec:
+//    Arduino IDE: Tools -> PSRAM: "OPI PSRAM" a v Library Manageru
+//                 nainstalovat "JPEGDEC" a "PNGdec" (Larry Bank)
+//    PlatformIO:  uz nastaveno v platformio.ini
+//  Bez PSRAM se obrazky pri konverzi jen vynechaji. 0 = knihovny vubec
+//  neprekladat (kdyz je nechcete instalovat).
+// ===========================================================================
+#define RDR_IMG_DECODE   1
+
+// ===========================================================================
 //  STAHOVANI ZPRAV (news.h)
 // ---------------------------------------------------------------------------
 //  Ctecka si z vlastniho serveru stahne hotovy soubor .book se zpravami.
@@ -298,5 +312,6 @@
 //    Board: ESP32S3 Dev Module, Flash 16MB
 //    Partition Scheme: 16M Flash (3MB APP/9.9MB FATFS)
 //    USB CDC On Boot: Disabled   (deska nema nativni USB)
-//    PSRAM: Disabled             (neni potreba; starsi kusy desky ji nemaji)
+//    PSRAM: OPI PSRAM            (deska v1.4 ma 8 MB; potreba pro prevod
+//                                 obrazku z EPUBu, bez ni se jen vynechaji)
 // ===========================================================================

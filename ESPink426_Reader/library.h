@@ -28,6 +28,7 @@
 #include <Preferences.h>
 #include "config.h"
 #include "textmap.h"
+#include "bookfmt.h"
 
 enum RdrCategory : uint8_t {
   RDR_CAT_READING = 0,   // Rozecteno
@@ -96,6 +97,8 @@ public:
         b = RdrBookEntry();
         b.file = n;
         b.size = e.size();
+        // .book s obrazky: procenta se pocitaji jen z textove casti
+        if (n.endsWith(".book")) { uint32_t te; if (rdrBookFooter(e, te)) b.size = te; }
         b.title = "";
         b.needsConv = n.endsWith(".epub");
         loadPos(b);

@@ -84,6 +84,32 @@ stránce, takže po vypnutí pokračujete tam, kde jste skončili.
 trvá 5 až 10 sekund podle velikosti. Na kartě pak leží oba soubory, v seznamu
 se ale zobrazí jen výsledek.
 
+## Obrázky
+
+Knihy můžou mít obrázky: ilustrace, obálku, mapy, schémata. Displej je
+černobílý, takže každý obrázek se při převodu zmenší na šířku textu
+(nejvýš 436 × 700 px), roztáhne se mu kontrast a ditheringem se převede
+na černé a bílé body. Kresby a ilustrace vypadají dobře, fotky jsou zrnité
+jako v novinách. Obrázek, který se nevejde pod text, začne na další
+stránce. Ilustrace na začátku kapitoly se dá pod její nadpis.
+
+Obrázky převádí:
+
+- **čtečka sama** při převodu EPUB, pokud má desku s PSRAM (verze 1.4,
+  modul ESP32-S3-WROOM-1-N16R8, 8 MB). Umí JPEG a PNG. Převod knihy
+  s obrázky trvá déle, zhruba sekundu na obrázek. Progresivní JPEG zvládne
+  jen v hrubším rozlišení. GIF, WebP a SVG vynechá.
+- **skript `tools/epub2book.py`** na počítači. Umí všechny běžné formáty
+  a je rychlejší. Hodí se pro desky bez PSRAM nebo pro hodně obrázků.
+
+Bez PSRAM čtečka obrázky při převodu jen vynechá, knihy převedené na
+počítači ale zobrazí.
+
+Data obrázků jsou za textem ve stejném souboru `.book` (popis v
+`bookfmt.h`). Kniha se proto dál nahrává, maže a přesouvá jako jeden
+soubor. Starší firmware takový soubor otevře, jen na konci knihy ukáže pár
+řádků nesmyslů. Pro něj je přepínač `epub2book.py --no-images`.
+
 ## Nahrávání knih přes WiFi podrobně
 
 Podržte PUSH pět sekund při zapnutí, nebo v menu (podržet PUSH na
@@ -170,6 +196,8 @@ Nainstalujte podporu ESP32 a tyto knihovny:
 - **GxEPD2**
 - **Adafruit GFX Library**
 - **U8g2_for_Adafruit_GFX**
+- **JPEGDEC** a **PNGdec** (Larry Bank), pro převod obrázků ve čtečce.
+  Bez nich nastavte v `config.h` `RDR_IMG_DECODE 0`.
 
 Nastavení desky:
 
@@ -179,7 +207,7 @@ Nastavení desky:
 | Flash Size | 16MB |
 | Partition Scheme | 16M Flash (3MB APP/9.9MB FATFS) |
 | USB CDC On Boot | **Disabled** |
-| PSRAM | není potřeba |
+| PSRAM | **OPI PSRAM** (pro obrázky, deska v1.4 ji má) |
 
 Poslední položka je důležitá. Deska nemá nativní USB, sériová linka jde přes
 převodník. Při zapnutém CDC zůstane sériový monitor němý.
@@ -201,7 +229,7 @@ pio run -t upload -t monitor    # nahrát a otevřít sériovou linku
 ```
 
 Nastavení odpovídá tabulce pro Arduino IDE výše (16 MB, 3 MB aplikace,
-bez PSRAM, CDC vypnuté). Používá se platforma
+OPI PSRAM, CDC vypnuté). Používá se platforma
 [pioarduino](https://github.com/pioarduino/platform-espressif32)
 s Arduino core 3.3.11, protože oficiální platforma v PlatformIO zůstala
 u starého core 2.x. Knihovny se stáhnou samy.
@@ -220,8 +248,9 @@ Zkušebně jde přeložit i Arduino core 4.x: `pio run -e espink426_core4`.
 povést. Pro takové případy je ve složce `tools` skript pro počítač.
 
 ```
-pip install ebooklib beautifulsoup4 lxml
+pip install ebooklib beautifulsoup4 lxml pillow
 python epub2book.py kniha.epub
+python epub2book.py --no-images kniha.epub   # bez obrázků, pro starší firmware
 ```
 
 Vedle vstupu vznikne `kniha.book`, který zkopírujete na kartu do složky
@@ -233,7 +262,9 @@ python epub2book.py C:\knihy\*.epub
 
 Skript čte pořadí kapitol ze souboru `content.opf`, odstraňuje značky,
 skripty a styly, převádí HTML entity a normalizuje českou diakritiku do
-složené podoby. Ta poslední věc je důležitá, protože rozložená diakritika
+složené podoby. Obrázky převede stejně jako čtečka (Pillow). Když manifest
+odkazuje na soubor, který v archivu chybí (u knih z webu časté), položku
+přeskočí. Ta poslední věc je důležitá, protože rozložená diakritika
 by se na displeji zobrazila bez háčků.
 
 ## Ladicí výpisy
@@ -264,6 +295,7 @@ Vše podstatné je v `config.h`:
 | `RDR_NEWS_RETRY_MIN`, `RDR_NEWS_RETRIES` | opakování neúspěšného stažení zpráv |
 | `RDR_TZ`, `RDR_NTP1/2` | časové pásmo a NTP servery |
 | `RDR_NEWS_TLS_INSECURE` | 1 = neověřovat certifikát serveru (jen ladění) |
+| `RDR_IMG_DECODE` | 0 = nepřekládat převod obrázků (bez JPEGDEC a PNGdec) |
 
 Fonty musí být varianty `_te`. Varianty `_tf` pokrývají jen Latin-1 a české
 háčky a kroužky by v nich chyběly.
@@ -284,7 +316,11 @@ A:Autor
 C:Název kapitoly
 H:Nadpis uvnitř kapitoly
 Běžný odstavec bez prefixu.
+I:35970 436 327
 ```
+
+`I:` je obrázek: posun dat od začátku bloku obrázků, šířka a výška. Data
+(1 bit na pixel) a krátká patička jsou za textem, podrobně v `bookfmt.h`.
 
 Čtečka si text sama láme na řádky podle zvolené velikosti písma, takže
 odstavce nemají mít vlastní zalomení.
