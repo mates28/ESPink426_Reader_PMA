@@ -2,6 +2,12 @@
 
 Verzování podle [semver](https://semver.org/lang/cs/).
 
+## [0.3.1]
+
+- Portál: korekci teploty jde spočítat ze skutečné teploty podle teploměru
+  (bez zadávání mínusu). Pole korekce má tlačítka −0,5 / +0,5 / ± a bere
+  i obyčejnou klávesnici. `inputmode="decimal"` na iPhonu mínus nemá.
+
 ## [0.3.0]
 
 ### Obrázky

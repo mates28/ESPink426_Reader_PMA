@@ -134,9 +134,10 @@ které je na desce. Hodnota se obnovuje při překreslení, nejvýš jednou za
 20 sekund.
 
 Elektronika v krabičce čidlo trochu ohřívá. Ve webovém portálu proto
-v kartě **Teplota a vlhkost** zadejte korekci: změřte teplotu v místnosti
-teploměrem a zapište rozdíl (skutečná − naměřená, např. `-2,5`). Vlhkost
-se přepočítá sama.
+v kartě **Teplota a vlhkost** zadejte, kolik ukazuje teploměr v místnosti,
+a stiskněte **Spočítat a uložit**. Korekci čtečka spočítá sama. Jde ji zadat
+i přímo (skutečná − naměřená, např. `-2,5`) nebo upravit tlačítky −0,5,
++0,5 a ±. Vlhkost se přepočítá sama.
 
 ## Zprávy
 

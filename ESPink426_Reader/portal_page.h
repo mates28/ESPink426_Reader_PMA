@@ -74,6 +74,8 @@ code{background:var(--bg);padding:1px 5px;border-radius:4px;font-size:13px}
 label.chk{display:flex;align-items:center;gap:9px;color:var(--txt);font-size:15px;margin-top:14px}
 label.chk input{width:20px;height:20px}
 .row2{display:flex;gap:10px}.row2>div{flex:1}
+.step{align-items:center}.step input{flex:1;text-align:center}
+.step button{background:var(--line);color:var(--txt);flex:0 0 auto;min-width:52px}
 input[type=time]{width:100%;padding:11px;border-radius:8px;border:1px solid var(--line);
   background:var(--bg);color:var(--txt);font:inherit}
 @media(min-width:560px){body{padding:24px}h1{font-size:24px}}
@@ -112,12 +114,24 @@ input[type=time]{width:100%;padding:11px;border-radius:8px;border:1px solid var(
   <div class="card">
     <div class="big" id="clim">—</div>
     <div class="sub" id="climraw" style="margin-top:2px"></div>
-    <label for="toff">Korekce teploty (°C)</label>
-    <input type="text" id="toff" inputmode="decimal" placeholder="např. -2,5">
-    <div class="sub" style="margin-top:6px">Elektronika v krabičce čidlo ohřívá.
-      Změřte teplotu v místnosti teploměrem a zadejte rozdíl
-      (skutečná − naměřená). Vlhkost se přepočítá automaticky.</div>
-    <button class="pri" style="margin-top:14px" onclick="saveClim()">Uložit korekci</button>
+    <div class="sub" style="margin-top:10px">Elektronika v krabičce čidlo ohřívá.
+      Nejjednodušší je zadat, kolik ukazuje teploměr v místnosti – korekci
+      čtečka spočítá sama. Vlhkost se přepočítá automaticky.</div>
+
+    <label for="treal">Skutečná teplota podle teploměru (°C)</label>
+    <div class="row2">
+      <div><input type="text" id="treal" inputmode="decimal" placeholder="např. 21,5"></div>
+      <div style="flex:0 0 auto"><button class="pri" onclick="fromReal()">Spočítat a uložit</button></div>
+    </div>
+
+    <label for="toff">Nebo korekci přímo (°C, skutečná − naměřená)</label>
+    <div class="row2 step">
+      <button onclick="stepOff(-0.5)">−0,5</button>
+      <input type="text" id="toff" placeholder="např. -2,5" autocomplete="off">
+      <button onclick="stepOff(0.5)">+0,5</button>
+      <button onclick="flipOff()" title="změnit znaménko">±</button>
+    </div>
+    <button class="gh" style="margin-top:10px" onclick="saveClim()">Uložit korekci</button>
   </div>
 
   <h2>Zprávy</h2>
@@ -165,7 +179,7 @@ input[type=time]{width:100%;padding:11px;border-radius:8px;border:1px solid var(
 </div>
 
 <script>
-var busy=false, font=1, filled=false, savedSsid='', sta=false;
+var busy=false, font=1, filled=false, savedSsid='', sta=false, rawT=null;
 function pad(n){return (n<10?'0':'')+n;}
 function cz(x){return String(x).replace('.',',');}
 
@@ -195,6 +209,7 @@ function refresh(){
                  filled=true; }
     // teplota
     var c=document.getElementById('clim'), cr=document.getElementById('climraw');
+    rawT=(d.rawT!==undefined)?d.rawT:null;
     if(d.temp!==undefined){
       c.textContent=cz(d.temp)+' °C · vlhkost '+d.hum+' %';
       cr.textContent='Čidlo naměřilo '+cz(d.rawT)+' °C a '+d.rawH+' %, korekce '+cz(d.toff)+' °C.';
@@ -290,8 +305,23 @@ function saveWifi(){var s=document.getElementById('ssid').value.trim();
       say(t,false); savedSsid=s; showSaved();})
     .catch(function(e){say(e.message||'Uložení se nezdařilo.',true)});}
 
+// Cislo s ceskou carkou i teckou, s ASCII minusem i typografickym (−)
+function num(s){s=String(s).trim().replace(',','.').replace('\u2212','-');return s===''?NaN:Number(s);}
+function setOff(v){v=Math.max(-15,Math.min(15,Math.round(v*10)/10));
+  document.getElementById('toff').value=cz(v.toFixed(1));}
+function stepOff(d){var v=num(document.getElementById('toff').value);setOff((isNaN(v)?0:v)+d);}
+function flipOff(){var v=num(document.getElementById('toff').value);if(!isNaN(v))setOff(-v);}
+function fromReal(){
+  var t=num(document.getElementById('treal').value);
+  if(isNaN(t)){say('Zadejte teplotu z teploměru, např. 21,5.',true);return;}
+  if(rawT===null){say('Čidlo teploty neodpovídá, korekci nejde spočítat.',true);return;}
+  setOff(t-rawT);
+  saveClim();}
+
 function saveClim(){
-  post('/api/climate',{toff:document.getElementById('toff').value}).then(function(t){say(t,false);refresh();})
+  var v=num(document.getElementById('toff').value);
+  if(isNaN(v)){say('Korekce musí být číslo, např. -2,5.',true);return;}
+  post('/api/climate',{toff:String(v)}).then(function(t){say(t,false);refresh();})
     .catch(function(e){say(e.message||'Uložení se nezdařilo.',true)});}
 
 function saveNews(){
