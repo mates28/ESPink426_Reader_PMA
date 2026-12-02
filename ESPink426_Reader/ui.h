@@ -245,7 +245,7 @@ public:
     do {
       _d.fillScreen(GxEPD_WHITE);
       _u.setFont(RDR_FONT_BIG);
-      centerText("Nahrávání knih", 70);
+      centerText("Knihy a nastavení", 70);
 
       if (fellBack) {
         _u.setFont(RDR_FONT_ROW_SUB);
@@ -266,7 +266,7 @@ public:
 
       _u.setFont(RDR_FONT_ROW_SUB);
       centerText("Stránka se u většiny telefonů otevře sama.", RDR_SCREEN_H - 140);
-      centerText("Režim se vypne po 5 minutách nečinnosti.", RDR_SCREEN_H - 112);
+      centerText("Konec: na stránce, podržením PUSH, nebo po 5 min.", RDR_SCREEN_H - 112);
       drawStatus(RDR_DEV_ACTIVE, battPct, "");
     } while (_d.nextPage());
     _refreshes++;
@@ -279,7 +279,7 @@ public:
     do {
       _d.fillScreen(GxEPD_WHITE);
       _u.setFont(RDR_FONT_BIG);
-      centerText("Režim nahrávání knih", 80);
+      centerText("Knihy a nastavení", 80);
 
       int y = 200;
       _u.setFont(RDR_FONT_ROW_SUB);   centerText("Připojeno k WiFi", y);
@@ -294,7 +294,7 @@ public:
       }
 
       _u.setFont(RDR_FONT_ROW_SUB);
-      centerText("Režim se vypne po 5 minutách nečinnosti.", RDR_SCREEN_H - 120);
+      centerText("Konec: na stránce, podržením PUSH, nebo po 5 min.", RDR_SCREEN_H - 120);
       drawStatus(RDR_DEV_ACTIVE, battPct, "");
     } while (_d.nextPage());
     _refreshes++;

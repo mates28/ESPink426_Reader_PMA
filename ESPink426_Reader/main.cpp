@@ -107,9 +107,9 @@ static String      g_afterMsg;         // kam po hlasce (jmeno knihy), prazdne =
 RTC_DATA_ATTR static char g_rtcWhat[112];
 
 // Polozky menu
-enum RdrMenuItem : uint8_t { MI_NEWS = 0, MI_SLEEP, MI_BACK, MI_COUNT };
+enum RdrMenuItem : uint8_t { MI_NEWS = 0, MI_PORTAL, MI_SLEEP, MI_BACK, MI_COUNT };
 static const char *const RDR_MENU_TEXT[MI_COUNT] = {
-  "Stáhnout zprávy", "Uspat čtečku", "Zpět"
+  "Stáhnout zprávy", "WiFi, knihy a nastavení", "Uspat čtečku", "Zpět"
 };
 
 // ---------------------------------------------------------------------------
@@ -131,6 +131,8 @@ void   sleepWithSchedule(const String &what, bool tryNews);
 void   goToSleep();
 void   showMenu();
 void   menuFetchNews();
+bool   runPortal();
+void   menuPortal();
 void   showTabs(bool full);
 void   showList(bool full);
 void   returnToList(const String &file);
@@ -291,6 +293,58 @@ void goToSleep() {
 
   book.close();
   sleepWithSchedule(what, true);
+}
+
+// ---------------------------------------------------------------------------
+//  WEBOVY PORTAL (knihy, WiFi, nastaveni)
+//  Spousti se drzenim PUSH pri startu nebo z menu. Konci tlacitkem na
+//  strance, 5 minutami necinnosti, nebo podrzenim PUSH (RDR_LONG_PRESS_MS).
+//  Vraci false, kdyz se portal nepodarilo spustit (chybovou obrazovku
+//  uz vykreslil drawPortalScreen).
+// ---------------------------------------------------------------------------
+bool runPortal() {
+  if (!rdrPortalBegin(lib, settings, drawPortalScreen)) return false;
+
+  // Pri spusteni po startu uzivatel PUSH jeste drzi - podrzeni se zacne
+  // pocitat az po jeho uvolneni.
+  bool armed = digitalRead(RDR_BTN_PUSH) == HIGH;
+  uint32_t pressedAt = 0;
+  while (rdrPortalLoop()) {
+    delay(2);
+    bool down = digitalRead(RDR_BTN_PUSH) == LOW;
+    if (!armed) { if (!down) armed = true; continue; }
+    if (!down) { pressedAt = 0; continue; }
+    if (pressedAt == 0) pressedAt = millis();
+    else if (millis() - pressedAt >= RDR_LONG_PRESS_MS) {
+      RDR_LOG("portal ukoncen podrzenim PUSH");
+      break;
+    }
+  }
+  rdrPortalEnd();
+  while (digitalRead(RDR_BTN_PUSH) == LOW) delay(10);   // pockat na uvolneni
+  return true;
+}
+
+void menuPortal() {
+  RDR_LOG("spoustim portal z menu");
+  if (runPortal()) {
+    settings.load();            // WiFi, pismo, korekce a zpravy se mohly zmenit
+    climateRefresh();
+  } else {
+    delay(4000);                // necht si uzivatel precte chybu
+  }
+  btnClearLatch();              // zahodit stisky nasbirane behem portalu
+  lib.scan();                   // knihy mohly pribyt nebo zmizet
+  RdrCategory c = lib.firstNonEmpty(g_cat);
+  if (c == RDR_CAT_COUNT) {
+    g_screen = SC_ERROR; g_afterMsg = "";
+    ui.drawMessage("Žádné knihy", "Na kartě nejsou žádné knihy.",
+                   "Nahrajte knihy, nebo podržte PUSH pro menu (zprávy).",
+                   RDR_DEV_ACTIVE, statusBatt());
+    return;
+  }
+  g_cat = c;
+  showTabs(true);
 }
 
 // ---------------------------------------------------------------------------
@@ -607,9 +661,7 @@ void setup() {
   // ---------------------------------------------------------------------
   if (rdrPortalRequested(pushAtBoot, bootMs)) {
     RDR_LOG("spoustim rezim nahravani knih");
-    if (rdrPortalBegin(lib, settings, drawPortalScreen)) {
-      while (rdrPortalLoop()) delay(2);
-      rdrPortalEnd();
+    if (runPortal()) {
       RDR_LOG("rezim nahravani ukoncen, pokracuji ke cteni");
 
       // Po ukonceni se POKRACUJE ke cteni. Drive tady byla hlaska
@@ -703,7 +755,8 @@ void loop() {
         showTabs(true);
       } else if (ev.pin == RDR_BTN_PUSH) {
         switch (g_menuSel) {
-          case MI_NEWS:  menuFetchNews(); break;
+          case MI_NEWS:   menuFetchNews(); break;
+          case MI_PORTAL: menuPortal(); break;
           case MI_SLEEP: RDR_LOG("uspani z menu"); goToSleep(); break;
           default:       showTabs(true); break;
         }

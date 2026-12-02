@@ -86,7 +86,9 @@ se ale zobrazí jen výsledek.
 
 ## Nahrávání knih přes WiFi podrobně
 
-Podržte PUSH pět sekund při zapnutí. Na displeji se objeví, kam se připojit.
+Podržte PUSH pět sekund při zapnutí, nebo v menu (podržet PUSH na
+záložkách) zvolte **WiFi, knihy a nastavení**. Na displeji se objeví, kam
+se připojit.
 
 Když máte uloženou domácí síť, čtečka se připojí k ní a ukáže IP adresu.
 Jinak vytvoří vlastní hotspot a ukáže název sítě i heslo. Na telefonu se
@@ -96,7 +98,8 @@ Na stránce nahrajete knihy přetažením nebo výběrem, smažete je, označít
 přečtené a nastavíte velikost písma i dobu do uspání. Domácí síť si můžete
 vybrat ze seznamu dostupných, nemusíte psát název ručně.
 
-Režim se sám vypne po pěti minutách nečinnosti. Dlouhé nahrávání ho nepřeruší.
+Režim ukončíte tlačítkem na stránce nebo podržením PUSH na dvě sekundy.
+Sám se vypne po pěti minutách nečinnosti, dlouhé nahrávání ho nepřeruší.
 
 ## Teplota a vlhkost
 
@@ -115,7 +118,9 @@ se přepočítá sama.
 `zpravy-RRRR-MM-DD.book`. Soubor vyrábí malý server ze složky `server/`
 (návod v [server/README.md](server/README.md)).
 
-**Menu** otevřete podržením PUSH na záložkách. Položka **Stáhnout zprávy**
+**Menu** otevřete podržením PUSH na záložkách. Položka **WiFi, knihy
+a nastavení** spustí webový portál, kde se ukládá domácí WiFi. Položka
+**Stáhnout zprávy**
 se připojí k uložené domácí WiFi, stáhne dnešní vydání a vypne WiFi. Po
 stisku tlačítka se otevře seznam knih, ve kterém jsou zprávy vybrané.
 

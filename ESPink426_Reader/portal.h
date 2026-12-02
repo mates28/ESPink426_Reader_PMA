@@ -672,6 +672,12 @@ inline bool rdrPortalBegin(RdrLibrary &lib, RdrSettings &set, RdrPortalDrawFn dr
     if (!rdrStartAP()) { rdrRedraw(); return false; }
   }
 
+  // Portal jde spustit vic nez jednou za beh (pri startu i z menu).
+  // Obsluzne funkce staci zaregistrovat jednou - WebServer by si jinak
+  // pri kazdem spusteni pridal dalsi kopie.
+  static bool routesOn = false;
+  if (!routesOn) {
+  routesOn = true;
   g_http.on("/",             HTTP_GET,  hRoot);
   g_http.on("/api/status",   HTTP_GET,  hStatus);
   g_http.on("/api/expect",   HTTP_POST, hExpect);
@@ -686,6 +692,7 @@ inline bool rdrPortalBegin(RdrLibrary &lib, RdrSettings &set, RdrPortalDrawFn dr
   g_http.on("/api/scan",     HTTP_GET,  hScan);
   g_http.on("/api/finish",   HTTP_POST, hFinish);
   g_http.onNotFound(hNotFound);
+  }
 
   g_http.begin();
 

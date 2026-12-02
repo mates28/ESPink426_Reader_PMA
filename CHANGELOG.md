@@ -2,6 +2,14 @@
 
 Verzování podle [semver](https://semver.org/lang/cs/).
 
+## [0.2.3]
+
+- Menu: nová položka „WiFi, knihy a nastavení“ spustí webový portál bez
+  restartu s podrženým PUSH. Po ukončení se načte nové nastavení a seznam
+  knih.
+- Portál jde ukončit i podržením PUSH na dvě sekundy.
+- Obrazovka portálu má nadpis „Knihy a nastavení“ a říká, jak ji ukončit.
+
 ## [0.2.2]
 
 - Vzdušnější stavový řádek: teplota a vlhkost vlevo místo nápisu „Aktivní“,
