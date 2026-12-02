@@ -2,6 +2,13 @@
 
 Verzování podle [semver](https://semver.org/lang/cs/).
 
+## [0.3.2]
+
+- Obrazovka „Zpracovávám knihu“: průběh převodu se kreslí pod zprávu.
+  Dřív vybílený pruh uprostřed usekl nadpis a smazal název knihy a pokyn.
+- U čteček s PSRAM upozorní, že převod s obrázky může trvat pár minut.
+- Knihovna přeskakuje skryté soubory (`._kniha.epub` z macOS).
+
 ## [0.3.1]
 
 - Portál: korekci teploty jde spočítat ze skutečné teploty podle teploměru

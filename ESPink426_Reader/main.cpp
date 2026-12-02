@@ -167,7 +167,9 @@ void convProgress(int done, int total, void *) {
   last = millis();
 
   int pct = (total > 0) ? (done * 100 / total) : 0;
-  ui.drawBusy("Zpracovávám... " + String(pct) + " %");
+  // Pod zpravou "Zpracovavam knihu" (ta konci na RDR_SCREEN_H / 2 + 36),
+  // jinak by ji vybileny pruh castecne smazal.
+  ui.drawBusy("Zpracovávám... " + String(pct) + " %", RDR_SCREEN_H / 2 + 110);
 }
 
 void drawPortalScreen(const RdrPortalState &st) {
@@ -494,7 +496,9 @@ bool openSelectedBook() {
 
     RDR_LOG("EPUB: spoustim konverzi '%s' -> '%s'", b.file.c_str(), bookPath.c_str());
     ui.drawMessage("Zpracovávám knihu", b.title,
-                   "Může to trvat i minutu. Nevypínejte čtečku.",
+                   rdrImgCanConvert()
+                     ? "S obrázky to může trvat i pár minut. Nevypínejte čtečku."
+                     : "Může to trvat i minutu. Nevypínejte čtečku.",
                    RDR_DEV_ACTIVE, batteryPercent(batteryVoltage()));
 
     // POZOR: RdrEpub obsahuje pole 64 polozek archivu a dalsi buffery,

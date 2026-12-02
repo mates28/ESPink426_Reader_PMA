@@ -306,13 +306,15 @@ public:
   }
 
   // Prubehova obrazovka (napr. dopocitavani stranek pri kroku zpet)
-  void drawBusy(const String &what) {
-    _d.setPartialWindow(0, RDR_SCREEN_H / 2 - 40, RDR_SCREEN_W, 80);
+  //  centerY = stred pruhu. Vychozi je stred displeje; prubeh konverze se
+  //  kresli niz (RDR_BUSY_BELOW_MSG), aby nesmazal zpravu drawMessage().
+  void drawBusy(const String &what, int centerY = RDR_SCREEN_H / 2) {
+    _d.setPartialWindow(0, centerY - 40, RDR_SCREEN_W, 80);
     _d.firstPage();
     do {
       _d.fillScreen(GxEPD_WHITE);
       _u.setFont(RDR_FONT_ROW);
-      centerText(what, RDR_SCREEN_H / 2 + 6);
+      centerText(what, centerY + 6);
     } while (_d.nextPage());
     _refreshes++; _sinceFull++;
   }

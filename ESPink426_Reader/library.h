@@ -91,6 +91,11 @@ public:
       int sl = n.lastIndexOf('/');
       if (sl >= 0) n = n.substring(sl + 1);
 
+      // Skryte soubory preskocit - hlavne "._kniha.epub", ktere na FAT
+      // karte vytvari macOS (AppleDouble). Koncovku maji spravnou, ale
+      // uvnitr nejsou kniha.
+      if (n.startsWith(".")) { e.close(); continue; }
+
       // Zajimaji nas .book a .epub, nikoli sidecary .book.pos
       if (n.endsWith(".book") || n.endsWith(".epub")) {
         RdrBookEntry &b = _books[_count];
