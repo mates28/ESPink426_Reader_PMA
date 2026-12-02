@@ -190,6 +190,14 @@
 #define RDR_MARGIN_X       22      // levy a pravy okraj sazby i seznamu
 #define RDR_HEADER_H       76      // horni pruh se zalozkami
 #define RDR_STATUS_H       40      // spodni stavovy radek
+// Rozlozeni stavoveho radku (ui.h drawStatus):
+//  1 = teplota a vlhkost vlevo misto napisu "Aktivní", pozice uprostred
+//  0 = "Aktivní" vlevo, teplota a vlhkost vpravo pred baterii
+#define RDR_STATUS_CLIMATE_LEFT  1
+#define RDR_STATUS_GAP_BLOCK    24      // min. mezera mezi bloky radku
+#define RDR_STATUS_GAP_DROP     12      // teplota -> kapka
+#define RDR_STATUS_GAP_HUM       5      // kapka -> vlhkost
+#define RDR_STATUS_GAP_ICON     10      // ikona baterie -> procenta
 #define RDR_ROW_H          48      // vyska radku v seznamu knih
 #define RDR_LIST_TOP       (RDR_HEADER_H + 8)
 #define RDR_LIST_BOTTOM    (RDR_SCREEN_H - RDR_STATUS_H)

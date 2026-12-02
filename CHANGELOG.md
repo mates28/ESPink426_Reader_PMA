@@ -2,6 +2,13 @@
 
 Verzování podle [semver](https://semver.org/lang/cs/).
 
+## [0.2.2]
+
+- Vzdušnější stavový řádek: teplota a vlhkost vlevo místo nápisu „Aktivní“,
+  pozice v knize uprostřed, baterie vpravo. Mezery mezi bloky a u kapky jsou
+  nastavitelné v `config.h` (`RDR_STATUS_GAP_*`). Původní rozložení
+  s teplotou vpravo zapne `RDR_STATUS_CLIMATE_LEFT 0`.
+
 ## [0.2.1]
 
 ### Překlad

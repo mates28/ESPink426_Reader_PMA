@@ -551,60 +551,90 @@ private:
 
   // --- stavovy radek dole -----------------------------------------------
   //
-  //  | Aktivní      45 %  str. 12      21,4 °C ◆48 %  [===] 87 % |
-  //    vlevo stav   uprostred pozice   teplota/vlhkost  baterie
+  //  RDR_STATUS_CLIMATE_LEFT = 1 (vychozi):
+  //  | 17,1 °C  ◆50 %          45 %   str. 12            [===]  88 % |
+  //    teplota a vlhkost        pozice v knize              baterie
   //
-  //  Teplota a vlhkost se kresli jen u "zivych" obrazovek. Na obrazovce
-  //  uspani (RDR_DEV_SLEEP) by zustaly viset nekolik dni a lhaly by.
+  //  RDR_STATUS_CLIMATE_LEFT = 0:
+  //  | Aktivní      45 %  str. 12       17,1 °C  ◆50 %    [===]  88 % |
+  //
+  //  Nápis "Aktivní" na živé obrazovce nic nerika (spici ctecka ma vlastni
+  //  obrazovku), proto jeho misto ve vychozim rozlozeni dostala teplota.
+  //  Kdyz cidlo neodpovida, je vlevo zase stav zarizeni.
+  //  Na obrazovce uspani (RDR_DEV_SLEEP) se teplota nekresli - zustala by
+  //  viset nekolik dni a lhala by.
   void drawStatus(RdrDevState dev, int battPct, const String &right) {
-    int y = RDR_SCREEN_H - RDR_STATUS_H;
+    const int y = RDR_SCREEN_H - RDR_STATUS_H;
+    const int base = y + 26;                 // uctaria textu
     _d.drawFastHLine(0, y, RDR_SCREEN_W, GxEPD_BLACK);
-
     _u.setFont(RDR_FONT_STATUS);
-    const char *st;
-    switch (dev) {
-      case RDR_DEV_ACTIVE: st = "Aktivní";   break;
-      case RDR_DEV_IDLE:   st = "Úsporný režim"; break;
-      default:             st = "Uspáno";    break;
-    }
-    _u.setCursor(RDR_MARGIN_X, y + 26);
-    _u.print(st);
-    int leftEnd = RDR_MARGIN_X + _u.getUTF8Width(st);
 
-    // baterie uplne vpravo
+    // baterie uplne vpravo: [ikona] mezera "88 %"
     String bs = String(battPct) + " %";
     int bw = _u.getUTF8Width(bs.c_str());
-    _u.setCursor(RDR_SCREEN_W - RDR_MARGIN_X - bw, y + 26);
+    _u.setCursor(RDR_SCREEN_W - RDR_MARGIN_X - bw, base);
     _u.print(bs);
-    int battX = RDR_SCREEN_W - RDR_MARGIN_X - bw - 44;
+    int battX = RDR_SCREEN_W - RDR_MARGIN_X - bw - RDR_STATUS_GAP_ICON - 35;
     drawBattery(battX, y + 13, battPct);
 
-    // teplota a vlhkost vlevo od baterie
-    int rightStart = battX;
-    if (_climate && _climate->valid && dev != RDR_DEV_SLEEP) {
-      String ts = climateTempStr(*_climate);
-      String hs = climateHumStr(*_climate);
-      int hw = _u.getUTF8Width(hs.c_str());
-      int tw = _u.getUTF8Width(ts.c_str());
-      int hx = battX - 16 - hw;          // text vlhkosti
-      int dx = hx - 7;                   // stred kapky
-      int tx = dx - 10 - tw;             // text teploty
-      _u.setCursor(tx, y + 26); _u.print(ts);
-      drawDrop(dx, y + 20);
-      _u.setCursor(hx, y + 26); _u.print(hs);
-      rightStart = tx;
+    bool climate = _climate && _climate->valid && dev != RDR_DEV_SLEEP;
+    int leftEnd  = RDR_MARGIN_X;             // kde konci levy blok
+    int rightStart = battX;                  // kde zacina pravy blok
+
+#if RDR_STATUS_CLIMATE_LEFT
+    if (climate) {
+      leftEnd = drawClimate(RDR_MARGIN_X, base);
+    } else
+#endif
+    {
+      const char *st;
+      switch (dev) {
+        case RDR_DEV_ACTIVE: st = "Aktivní";   break;
+        case RDR_DEV_IDLE:   st = "Úsporný režim"; break;
+        default:             st = "Uspáno";    break;
+      }
+      _u.setCursor(RDR_MARGIN_X, base);
+      _u.print(st);
+      leftEnd = RDR_MARGIN_X + _u.getUTF8Width(st);
+#if !RDR_STATUS_CLIMATE_LEFT
+      if (climate) {
+        int cx = battX - RDR_STATUS_GAP_BLOCK - climateWidth();
+        drawClimate(cx, base);
+        rightStart = cx;
+      }
+#endif
     }
 
-    // stredni text: idealne na stred displeje, ale kdyz by narazil na
-    // teplotu, posune se do volneho mista mezi levym a pravym blokem
+    // stredni text: na stred displeje; kdyz by se nevesel mezi bloky
+    // s mezerou RDR_STATUS_GAP_BLOCK, posune se do stredu volneho mista
     if (right.length()) {
       int w = _u.getUTF8Width(right.c_str());
       int x = (RDR_SCREEN_W - w) / 2;
-      if (x + w > rightStart - 12) x = (leftEnd + rightStart - w) / 2;
+      int lo = leftEnd + RDR_STATUS_GAP_BLOCK, hi = rightStart - RDR_STATUS_GAP_BLOCK;
+      if (x < lo || x + w > hi) x = (lo + hi - w) / 2;
       if (x < leftEnd + 8) x = leftEnd + 8;
-      _u.setCursor(x, y + 26);
+      _u.setCursor(x, base);
       _u.print(right);
     }
+  }
+
+  // "17,1 °C  ◆50 %" od x doprava, vraci x konce
+  int drawClimate(int x, int base) {
+    String ts = climateTempStr(*_climate);
+    String hs = climateHumStr(*_climate);
+    _u.setCursor(x, base); _u.print(ts);
+    int cx = x + _u.getUTF8Width(ts.c_str()) + RDR_STATUS_GAP_DROP + 4;  // stred kapky
+    drawDrop(cx, base - 6);
+    int hx = cx + 4 + RDR_STATUS_GAP_HUM;
+    _u.setCursor(hx, base); _u.print(hs);
+    return hx + _u.getUTF8Width(hs.c_str());
+  }
+
+  int climateWidth() {
+    String ts = climateTempStr(*_climate);
+    String hs = climateHumStr(*_climate);
+    return _u.getUTF8Width(ts.c_str()) + RDR_STATUS_GAP_DROP + 8 +
+           RDR_STATUS_GAP_HUM + _u.getUTF8Width(hs.c_str());
   }
 
   // Mala kapka jako znacka vlhkosti (aby se 48 % nepletlo s baterii)
